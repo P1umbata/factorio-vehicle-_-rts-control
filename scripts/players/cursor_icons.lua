@@ -3,6 +3,133 @@
 
 return function(common_player)
 
+  local MODES = {"game", "chart"}
+
+  local function destroy_render_obj(obj)
+    if obj and obj.valid then
+      pcall(function() obj.destroy() end)
+    end
+  end
+
+  
+  local function is_cursor_render_object(obj)
+    if not (obj and obj.valid) then return false end
+
+    local ok_tgt, tgt = pcall(function() return obj.target end)
+    if ok_tgt and tgt then
+      if type(tgt) ~= "table" then
+        
+        return false
+      end
+      if tgt.type == "cursor" or tgt.player ~= nil then
+        return true
+      end
+      if tgt.entity ~= nil or tgt.position ~= nil or tgt.x ~= nil then
+        return false
+      end
+    end
+
+    local ok_type, r_type = pcall(function() return obj.type end)
+    if not ok_type then return false end
+
+    if r_type == "sprite" then
+      
+      return true
+    end
+
+    if r_type == "text" then
+      
+      local ok_txt, is_cursor_txt = pcall(function()
+        return obj.draw_on_ground == false and obj.alignment == "right" and obj.scale_with_zoom == true
+      end)
+      if ok_txt and is_cursor_txt then
+        return true
+      end
+    end
+
+    return false
+  end
+
+  local function collect_tracked_cursor_ids()
+    local tracked = {}
+    if not mod.player_cursor_renders then return tracked end
+
+    local function mark_obj(obj)
+      if obj and obj.valid then
+        local ok_id, rid = pcall(function() return obj.id end)
+        if ok_id and rid then
+          tracked[rid] = true
+        end
+      end
+    end
+
+    for _, p_renders in pairs(mod.player_cursor_renders) do
+      if p_renders and p_renders.items then
+        for _, item in ipairs(p_renders.items) do
+          for _, mode in ipairs(MODES) do
+            if item.bgs then mark_obj(item.bgs[mode]) end
+            if item.sprites then mark_obj(item.sprites[mode]) end
+            if item.texts then mark_obj(item.texts[mode]) end
+          end
+          mark_obj(item.bg)
+          mark_obj(item.sprite)
+          mark_obj(item.text)
+        end
+      end
+    end
+    return tracked
+  end
+
+  local function is_object_for_target_player(obj, target_p)
+    if not target_p then return true end
+
+    local ok_tgt, tgt = pcall(function() return obj.target end)
+    if ok_tgt and type(tgt) == "table" and tgt.player then
+      local tp = tgt.player
+      local tp_idx = (type(tp) == "number" and tp) or (type(tp) == "userdata" and tp.valid and tp.index)
+      if tp_idx then
+        return tp_idx == target_p
+      end
+    end
+
+    local ok_pls, pls = pcall(function() return obj.players end)
+    if ok_pls and type(pls) == "table" then
+      local any_valid = false
+      for _, pl in pairs(pls) do
+        local p_idx = (type(pl) == "number" and pl) or (pl and pl.valid and pl.index)
+        if p_idx then
+          any_valid = true
+          if p_idx == target_p then
+            return true
+          end
+        end
+      end
+      if any_valid then
+        return false
+      end
+    end
+
+    return true
+  end
+
+  local function sweep_cursor_renderings(include_tracked, target_p)
+    if not (rendering and rendering.get_all_objects) then return end
+    local all_objs = rendering.get_all_objects(script.mod_name)
+    if not all_objs then return end
+
+    local tracked = include_tracked and AD.EMPTY_TAB or collect_tracked_cursor_ids()
+    for _, obj in pairs(all_objs) do
+      if obj and obj.valid and is_cursor_render_object(obj) then
+        local ok_id, rid = pcall(function() return obj.id end)
+        if include_tracked or not (ok_id and rid and tracked[rid]) then
+          if is_object_for_target_player(obj, target_p) then
+            destroy_render_obj(obj)
+          end
+        end
+      end
+    end
+  end
+
   
   common_player.clear_cursor_icons = function(p)
     if not p then return end
@@ -11,19 +138,23 @@ return function(common_player)
     if p_renders then
       if p_renders.items then
         for _, item in ipairs(p_renders.items) do
-          if item.bg and item.bg.valid then
-            item.bg.destroy()
+          for _, mode in ipairs(MODES) do
+            if item.bgs then destroy_render_obj(item.bgs[mode]) end
+            if item.sprites then destroy_render_obj(item.sprites[mode]) end
+            if item.texts then destroy_render_obj(item.texts[mode]) end
           end
-          if item.sprite and item.sprite.valid then
-            item.sprite.destroy()
-          end
-          if item.text and item.text.valid then
-            item.text.destroy()
-          end
+          destroy_render_obj(item.bg)
+          destroy_render_obj(item.sprite)
+          destroy_render_obj(item.text)
         end
       end
       mod.player_cursor_renders[p] = nil
     end
+  end
+
+  
+  common_player.sweep_orphan_cursor_renderings = function(target_p)
+    sweep_cursor_renderings(false, target_p)
   end
 
   
@@ -35,22 +166,12 @@ return function(common_player)
     end
     mod.player_cursor_renders = {}
 
-    if rendering and rendering.get_all_objects then
-      local all_objs = rendering.get_all_objects(script.mod_name)
-      if all_objs then
-        for _, obj in pairs(all_objs) do
-          if obj and obj.valid then
-            local is_cursor = false
-            pcall(function()
-              local tgt = obj.target
-              if tgt and type(tgt) == "table" and tgt.type == "cursor" then
-                is_cursor = true
-              end
-            end)
-            if is_cursor then
-              pcall(function() obj.destroy() end)
-            end
-          end
+    sweep_cursor_renderings(true, nil)
+
+    if game and game.connected_players and common_player.has_remote_control and common_player.update_cursor_icons then
+      for _, player in pairs(game.connected_players) do
+        if player and player.valid and common_player.has_remote_control(player) then
+          common_player.update_cursor_icons(player.index)
         end
       end
     end
@@ -208,64 +329,74 @@ return function(common_player)
       local spr_path = get_sprite_path(grp.name)
       local off_x = (BASE_OFF_X + (i - 1) * SPACING_X) / z
       local off_y = BASE_OFF_Y / z
-
-      local bg_obj = nil
-      if check_sprite_valid(BG_SPRITE) then
-        bg_obj = rendering.draw_sprite{
-          sprite = BG_SPRITE,
-          target = {
-            type = "cursor",
-            player = player,
-            offset = { off_x, off_y }
-          },
-          surface = player.surface,
-          players = { player },
-          render_layer = "cursor",
-          tint = BG_TINT,
-          x_scale = cur_bg_scale,
-          y_scale = cur_bg_scale,
-        }
-      end
-
-      local spr_obj = nil
-      if spr_path then
-        spr_obj = rendering.draw_sprite{
-          sprite = spr_path,
-          target = {
-            type = "cursor",
-            player = player,
-            offset = { off_x, off_y }
-          },
-          surface = player.surface,
-          players = { player },
-          render_layer = "cursor",
-          x_scale = cur_scale,
-          y_scale = cur_scale,
-        }
-      end
-
+      local tgt = {
+        type = "cursor",
+        player = player,
+        offset = { off_x, off_y }
+      }
       local txt_off_x = (BASE_OFF_X + (i - 1) * SPACING_X + TXT_REL_X) / z
       local txt_off_y = (BASE_OFF_Y + TXT_REL_Y) / z
-      local txt_obj = rendering.draw_text{
-        text = tostring(grp.count),
-        surface = player.surface,
-        target = {
-          type = "cursor",
-          player = player,
-          offset = { txt_off_x, txt_off_y }
-        },
-        color = { r = 1.0, g = 1.0, b = 1.0 },
-        scale = TXT_SCALE / z,
-        players = { player },
-        alignment = "right",
-        vertical_alignment = "bottom",
-        render_layer = "cursor",
+      local txt_tgt = {
+        type = "cursor",
+        player = player,
+        offset = { txt_off_x, txt_off_y }
       }
 
+      local bgs = {}
+      local sprites = {}
+      local texts = {}
+
+      for _, mode in ipairs(MODES) do
+        if check_sprite_valid(BG_SPRITE) then
+          bgs[mode] = rendering.draw_sprite{
+            sprite = BG_SPRITE,
+            target = tgt,
+            surface = player.surface,
+            players = { player },
+            render_layer = "higher-object-above",
+            render_mode = mode,
+            tint = BG_TINT,
+            x_scale = cur_bg_scale,
+            y_scale = cur_bg_scale,
+          }
+        end
+
+        if spr_path then
+          sprites[mode] = rendering.draw_sprite{
+            sprite = spr_path,
+            target = tgt,
+            surface = player.surface,
+            players = { player },
+            render_layer = "higher-object-above",
+            render_mode = mode,
+            x_scale = cur_scale,
+            y_scale = cur_scale,
+          }
+        end
+
+        local txt_obj = rendering.draw_text{
+          text = tostring(grp.count),
+          surface = player.surface,
+          target = txt_tgt,
+          color = { r = 1.0, g = 1.0, b = 1.0 },
+          scale = TXT_SCALE,
+          scale_with_zoom = true,
+          players = { player },
+          alignment = "right",
+          vertical_alignment = "bottom",
+          draw_on_ground = false,
+          render_mode = mode,
+        }
+        if txt_obj and txt_obj.valid then
+          txt_obj.bring_to_front()
+        end
+        texts[mode] = txt_obj
+      end
+
       table.insert(items, {
-        bg = bg_obj,
-        sprite = spr_obj,
-        text = txt_obj,
+        bgs = bgs,
+        sprites = sprites,
+        texts = texts,
         base_index = i,
         count = grp.count,
       })
@@ -314,7 +445,7 @@ return function(common_player)
 
     for idx, grp in ipairs(groups) do
       local it = p_renders.items[idx]
-      if not it or it.count ~= grp.count then
+      if not it or not it.bgs or it.count ~= grp.count then
         common_player.update_cursor_icons(p)
         return
       end
@@ -341,36 +472,40 @@ return function(common_player)
       local i = item.base_index or 1
       local off_x = (BASE_OFF_X + (i - 1) * SPACING_X) / cur_zoom
       local off_y = BASE_OFF_Y / cur_zoom
+      local tgt = {
+        type = "cursor",
+        player = player,
+        offset = { off_x, off_y }
+      }
+      local txt_off_x = (BASE_OFF_X + (i - 1) * SPACING_X + TXT_REL_X) / cur_zoom
+      local txt_off_y = (BASE_OFF_Y + TXT_REL_Y) / cur_zoom
+      local txt_tgt = {
+        type = "cursor",
+        player = player,
+        offset = { txt_off_x, txt_off_y }
+      }
 
-      if item.bg and item.bg.valid then
-        item.bg.x_scale = cur_bg_scale
-        item.bg.y_scale = cur_bg_scale
-        item.bg.target = {
-          type = "cursor",
-          player = player,
-          offset = { off_x, off_y }
-        }
-      end
+      for _, mode in ipairs(MODES) do
+        local bg = item.bgs and item.bgs[mode]
+        if bg and bg.valid then
+          bg.x_scale = cur_bg_scale
+          bg.y_scale = cur_bg_scale
+          bg.target = tgt
+        end
 
-      if item.sprite and item.sprite.valid then
-        item.sprite.x_scale = cur_scale
-        item.sprite.y_scale = cur_scale
-        item.sprite.target = {
-          type = "cursor",
-          player = player,
-          offset = { off_x, off_y }
-        }
-      end
+        local spr = item.sprites and item.sprites[mode]
+        if spr and spr.valid then
+          spr.x_scale = cur_scale
+          spr.y_scale = cur_scale
+          spr.target = tgt
+        end
 
-      if item.text and item.text.valid then
-        local txt_off_x = (BASE_OFF_X + (i - 1) * SPACING_X + TXT_REL_X) / cur_zoom
-        local txt_off_y = (BASE_OFF_Y + TXT_REL_Y) / cur_zoom
-        item.text.scale = TXT_SCALE / cur_zoom
-        item.text.target = {
-          type = "cursor",
-          player = player,
-          offset = { txt_off_x, txt_off_y }
-        }
+        local txt = item.texts and item.texts[mode]
+        if txt and txt.valid then
+          txt.scale = TXT_SCALE
+          txt.target = txt_tgt
+          txt.bring_to_front()
+        end
       end
     end
   end

@@ -424,27 +424,67 @@ local function free_run(px, py, dx, dy, v, list, extra, limit, t0)
 end
 
 
-local function world_clear(vehicle, state, point, my_r)
-  local surface = vehicle.surface
-  if AD_collision and AD_collision.is_water_tile and AD_collision.is_water_tile(surface, point) then
-    return false
-  end
+local function get_obstacle_flags(vehicle, state)
   local avoid_rocks, avoid_trees
   if AD_vehicle and AD_vehicle.master_get_vehicle_buffer then
     local _, _, _, _, rocks, trees = AD_vehicle.master_get_vehicle_buffer(vehicle, state)
     avoid_rocks, avoid_trees = rocks, trees
   end
+  return avoid_rocks, avoid_trees
+end
+
+
+local function scan_static_corridor(vehicle, state, pos, dir_x, dir_y, start_offset, dist, clearance_r, find_first)
+  if dist <= 0.05 then return true, nil end
+  local surface = vehicle.surface
+  local sx = pos.x + dir_x * start_offset
+  local sy = pos.y + dir_y * start_offset
+  local ex = sx + dir_x * dist
+  local ey = sy + dir_y * dist
+  local avoid_rocks, avoid_trees = get_obstacle_flags(vehicle, state)
   local opts = {mtype = "ground", ignore_vehicles = true, avoid_rocks = avoid_rocks, avoid_trees = avoid_trees}
-  local found = surface.find_entities_filtered{position = point, radius = my_r + 1.5}
-  for i = 1, #found do
-    local ent = found[i]
-    if ent.valid and ent.type ~= "car" and AD_collision and AD_collision.master_is_obstacle(ent, vehicle, opts) then
-      if Validator.dist_to_bbox(point, ent) < my_r then
-        return false
+  local margin = clearance_r + 1.5
+  local found = surface.find_entities_filtered{
+    area = {
+      { math.min(sx, ex) - margin, math.min(sy, ey) - margin },
+      { math.max(sx, ex) + margin, math.max(sy, ey) + margin },
+    }
+  }
+  local steps = math.max(1, math.ceil(dist / 0.5))
+  for s = 1, steps do
+    local r = s / steps
+    local pt = { x = sx + (ex - sx) * r, y = sy + (ey - sy) * r }
+    local hit_dist = find_first and (dist * r) or nil
+    if AD_collision and AD_collision.is_water_tile_near and AD_collision.is_water_tile_near(surface, pt.x, pt.y, clearance_r) then
+      return false, hit_dist
+    elseif AD_collision and AD_collision.is_water_tile and AD_collision.is_water_tile(surface, pt) then
+      return false, hit_dist
+    end
+    for i = 1, #found do
+      local ent = found[i]
+      if ent.valid and ent.type ~= "car" and ent.type ~= "spider-vehicle"
+         and AD_collision and AD_collision.master_is_obstacle(ent, vehicle, opts)
+         and Validator.dist_to_bbox(pt, ent) < clearance_r then
+        return false, hit_dist
       end
     end
   end
-  return true
+  return true, nil
+end
+
+
+local function corridor_clear(vehicle, state, pos, dir_x, dir_y, dist, my_r)
+  if dist <= 0.05 then return true end
+  local end_pt = { x = pos.x + dir_x * dist, y = pos.y + dir_y * dist }
+  if AD_path and AD_path.master_validate_direct_path then
+    return AD_path.master_validate_direct_path(
+      { { position = pos }, { position = end_pt } },
+      vehicle, state, nil, nil, nil,
+      { ignore_all_vehicles = true, is_departure = true }
+    )
+  end
+  local ok = scan_static_corridor(vehicle, state, pos, dir_x, dir_y, 0, dist, my_r, false)
+  return ok
 end
 
 local function hull(pos, d, orientation, margin)
@@ -703,11 +743,9 @@ return function(driving)
                 local recheck = k == sep.pick and (tick - (sep.probe_tick or 0)) >= REPROBE_TICKS
                 if k ~= sep.pick or recheck then
                   local reach = math.min(dev_look, 2 * my_r + 1)
-                  ok = world_clear(vehicle, state, {x = pos.x + cx * reach, y = pos.y + cy * reach}, my_r)
-                  if ok and recheck then
-                    local far = reach + math.min(8, stop_dist) + 2
-                    ok = world_clear(vehicle, state, {x = pos.x + cx * far, y = pos.y + cy * far}, my_r)
-                  end
+                  local far = reach + math.min(8, stop_dist) + 2
+                  local check_dist = math.min(far, math.max(reach, wlen + 1))
+                  ok = corridor_clear(vehicle, state, pos, cx, cy, check_dist, my_r)
                   if recheck then sep.probe_tick = tick end
                   if not ok then
                     bad = bad or {}
@@ -737,7 +775,8 @@ return function(driving)
                 local cx, cy = math.cos(a), math.sin(a)
                 if free_run(pos.x, pos.y, cx, cy, eval_speed, list, SQUEEZE_MARGIN, dev_look) >= dev_look then
                   local reach = math.min(dev_look, 2 * my_r + 1)
-                  if world_clear(vehicle, state, {x = pos.x + cx * reach, y = pos.y + cy * reach}, my_r) then
+                  local check_dist = math.min(reach + 4, math.max(reach, wlen + 1))
+                  if scan_static_corridor(vehicle, state, pos, cx, cy, 0, check_dist, my_r, false) then
                     best_k = k
                     squeeze = "round"
                     break
@@ -758,7 +797,8 @@ return function(driving)
           pick = nil
           sep.want, sep.want_since = nil, nil
         elseif not pick or not current_free then
-          pick = best_k or pick
+          local pick_bad = pick and bad and bad[pick] and bad[pick] > tick
+          pick = best_k or (not pick_bad and pick or nil)
           sep.want, sep.want_since = nil, nil
         elseif best_k and best_k ~= pick then
           if sep.want ~= best_k then
@@ -851,6 +891,28 @@ return function(driving)
       end
     end
 
+    local obs_cap = nil
+    if (sep.swerve or math.abs(bias) > 0.005) and wlen > 0.05 and speed >= -0.005 then
+      local obs_look = math.min(stop_dist + COMFORT_BUFFER + 2, math.max(4, wlen + 1))
+      local obs_ok, obs_hit_d = scan_static_corridor(vehicle, state, pos, mx, my, my_d.hl, obs_look, my_d.hw + 0.15, true)
+      if not obs_ok then
+        terrain_ahead = true
+        if sep.pick then
+          sep.bad = sep.bad or {}
+          sep.bad[sep.pick] = tick + PROBE_TTL
+          sep.pick = nil
+        end
+        if obs_hit_d then
+          local obs_run = math.max(0, obs_hit_d - COMFORT_BUFFER)
+          if obs_run < stop_dist + COMFORT_BUFFER then
+            local cap_val = obs_run > 0 and math.sqrt(2 * decel * obs_run) or 0
+            if cap_val < CREEP then cap_val = 0 end
+            obs_cap = cap_val
+          end
+        end
+      end
+    end
+
     local held_by = nil
     local reaim = math.abs(chosen - bias)
     local turn_cap = nil
@@ -859,8 +921,12 @@ return function(driving)
     elseif reaim > 1 / 12 or squeeze then
       turn_cap = 0.12
     end
-    if turn_cap and abs_speed > turn_cap + 0.01 then
-      abs_speed = math.max(turn_cap, abs_speed - ASSIST_MAX)
+    local steer_cap = turn_cap
+    if obs_cap and (not steer_cap or obs_cap < steer_cap) then
+      steer_cap = obs_cap
+    end
+    if steer_cap and abs_speed > steer_cap + 0.01 then
+      abs_speed = math.max(steer_cap, abs_speed - ASSIST_MAX)
       speed = speed >= 0 and abs_speed or -abs_speed
       vehicle.speed = speed
       moved_itself(my_id, tick, nil, speed)
@@ -872,7 +938,7 @@ return function(driving)
         cap = 0
         held_by = who
       end
-      if turn_cap and turn_cap < cap then cap = turn_cap end
+      if steer_cap and steer_cap < cap then cap = steer_cap end
       sep.cap = cap
       if abs_speed > cap + 0.01 then
         local room = (who == hard_who and hard_run < run) and hard_run or run
@@ -888,8 +954,8 @@ return function(driving)
         vehicle.speed = 0
         moved_itself(my_id, tick, nil, 0)
       end
-    elseif turn_cap then
-      sep.cap = turn_cap
+    elseif steer_cap then
+      sep.cap = steer_cap
     end
 
     
@@ -911,7 +977,7 @@ return function(driving)
           if d < room then room = d end
         end
         if room >= REVERSE_ROOM
-           and world_clear(vehicle, state, {x = pos.x - hx * (my_r + 1), y = pos.y - hy * (my_r + 1)}, my_r) then
+           and scan_static_corridor(vehicle, state, pos, -hx, -hy, my_d.hl, REVERSE_ROOM + 0.5, my_d.hw + 0.15, false) then
           sep.reverse_tick = tick
           sep.hold_since, sep.hold_by = nil, nil
           state.aura_override_ticks = REVERSE_TICKS

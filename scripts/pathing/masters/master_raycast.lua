@@ -313,56 +313,60 @@ return function(common_path)
               if ent.valid and ent ~= vehicle and not (options and options.ignored_entity and ent == options.ignored_entity) and not (options and options.ignored_obstacle_id and ent.unit_number and ent.unit_number == options.ignored_obstacle_id) then
                 local is_same_group_vehicle = false
                 if ent.type == "car" or ent.type == "spider-vehicle" then
-                  local ent_uid = ent.unit_number
-                  local other_state = mod.vehicles and ent_uid and mod.vehicles[ent_uid]
-                  if other_state and state then
-                    if (state.launch_group_id and other_state.launch_group_id and state.launch_group_id == other_state.launch_group_id) or
-                       (state.group and other_state.group and state.group == other_state.group) or
-                       (state.convoy_id and other_state.convoy_id and state.convoy_id == other_state.convoy_id) or
-                       (state.convoy_group_id and other_state.convoy_group_id and state.convoy_group_id == other_state.convoy_group_id) or
-                       (state.user_order_tick and other_state.user_order_tick and state.user_order_tick == other_state.user_order_tick) or
-                       (state.owner and other_state.owner and state.owner == other_state.owner) then
-                      is_same_group_vehicle = true
+                  if options and options.ignore_all_vehicles then
+                    is_same_group_vehicle = true
+                  else
+                    local ent_uid = ent.unit_number
+                    local other_state = mod.vehicles and ent_uid and mod.vehicles[ent_uid]
+                    if other_state and state then
+                      if (state.launch_group_id and other_state.launch_group_id and state.launch_group_id == other_state.launch_group_id) or
+                         (state.group and other_state.group and state.group == other_state.group) or
+                         (state.convoy_id and other_state.convoy_id and state.convoy_id == other_state.convoy_id) or
+                         (state.convoy_group_id and other_state.convoy_group_id and state.convoy_group_id == other_state.convoy_group_id) or
+                         (state.user_order_tick and other_state.user_order_tick and state.user_order_tick == other_state.user_order_tick) or
+                         (state.owner and other_state.owner and state.owner == other_state.owner) then
+                        is_same_group_vehicle = true
+                      end
                     end
-                  end
 
-                  
-                  if not is_same_group_vehicle and state and state.owner and mod.player_data and mod.player_data[state.owner] then
-                    local p_data = mod.player_data[state.owner]
-                    if p_data.last_selected_units and p_data.last_selected_units[ent_uid] then
-                      is_same_group_vehicle = true
-                    elseif p_data.squads then
-                      for _, sq in pairs(p_data.squads) do
-                        if sq and sq[ent_uid] and (state.id and sq[state.id]) then
-                          is_same_group_vehicle = true
-                          break
+                    
+                    if not is_same_group_vehicle and state and state.owner and mod.player_data and mod.player_data[state.owner] then
+                      local p_data = mod.player_data[state.owner]
+                      if p_data.last_selected_units and p_data.last_selected_units[ent_uid] then
+                        is_same_group_vehicle = true
+                      elseif p_data.squads then
+                        for _, sq in pairs(p_data.squads) do
+                          if sq and sq[ent_uid] and (state.id and sq[state.id]) then
+                            is_same_group_vehicle = true
+                            break
+                          end
                         end
                       end
                     end
-                  end
 
-                  
-                  if not is_same_group_vehicle and state and state.launch_group_id and mod.group_launches and ent_uid then
-                    local gdata = mod.group_launches[state.launch_group_id]
-                    if gdata and gdata.queue then
-                      for _, q_item in ipairs(gdata.queue) do
-                        if q_item.vehicle_id == ent_uid or (q_item.sv and q_item.sv.vehicle and q_item.sv.vehicle.valid and q_item.sv.vehicle.unit_number == ent_uid) then
-                          is_same_group_vehicle = true
-                          break
+                    
+                    if not is_same_group_vehicle and state and state.launch_group_id and mod.group_launches and ent_uid then
+                      local gdata = mod.group_launches[state.launch_group_id]
+                      if gdata and gdata.queue then
+                        for _, q_item in ipairs(gdata.queue) do
+                          if q_item.vehicle_id == ent_uid or (q_item.sv and q_item.sv.vehicle and q_item.sv.vehicle.valid and q_item.sv.vehicle.unit_number == ent_uid) then
+                            is_same_group_vehicle = true
+                            break
+                          end
                         end
                       end
                     end
-                  end
 
-                  
-                  if not is_same_group_vehicle and state and state.convoy_id and mod.active_convoys and ent_uid then
-                    local cdata = mod.active_convoys[state.convoy_id]
-                    if cdata and cdata.vehicles then
-                      for _, cv in ipairs(cdata.vehicles) do
-                        local cv_uid = (type(cv) == "table" and ((cv.entity and cv.entity.valid and cv.entity.unit_number) or cv.unit_number or cv.id)) or (type(cv) == "number" and cv)
-                        if cv_uid == ent_uid then
-                          is_same_group_vehicle = true
-                          break
+                    
+                    if not is_same_group_vehicle and state and state.convoy_id and mod.active_convoys and ent_uid then
+                      local cdata = mod.active_convoys[state.convoy_id]
+                      if cdata and cdata.vehicles then
+                        for _, cv in ipairs(cdata.vehicles) do
+                          local cv_uid = (type(cv) == "table" and ((cv.entity and cv.entity.valid and cv.entity.unit_number) or cv.unit_number or cv.id)) or (type(cv) == "number" and cv)
+                          if cv_uid == ent_uid then
+                            is_same_group_vehicle = true
+                            break
+                          end
                         end
                       end
                     end

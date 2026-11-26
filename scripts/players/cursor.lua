@@ -25,6 +25,9 @@ return function(common_player)
     if common_player.clear_cursor_icons then
       common_player.clear_cursor_icons(player_index)
     end
+    if common_player.sweep_orphan_cursor_renderings then
+      common_player.sweep_orphan_cursor_renderings(player_index)
+    end
     if common_player.clear_selection_frames then
       common_player.clear_selection_frames(player_index)
     end
@@ -105,25 +108,51 @@ return function(common_player)
   
   
   common_player.tick_player_proxies = function()
-    if not (mod.players_with_remote and next(mod.players_with_remote)) then return end
-    for p, _ in pairs(mod.players_with_remote) do
-      local player = AD.ascertain_player(p)
-      local has_remote = player and player.valid and common_player.has_remote_control and common_player.has_remote_control(player)
-      if not has_remote then
-        common_player.destroy_player_proxy(p)
-      else
-        common_player.ensure_player_proxy(p)
-        if common_player.tick_cursor_icons then
-          common_player.tick_cursor_icons(p)
+    local has_proxies = mod.players_with_remote and next(mod.players_with_remote)
+    local has_renders = mod.player_cursor_renders and next(mod.player_cursor_renders)
+    if not (has_proxies or has_renders) then return end
+
+    if has_proxies then
+      for p, _ in pairs(mod.players_with_remote) do
+        local player = AD.ascertain_player(p)
+        local has_remote = player and player.valid and common_player.has_remote_control and common_player.has_remote_control(player)
+        if not has_remote then
+          common_player.destroy_player_proxy(p)
+        else
+          common_player.ensure_player_proxy(p)
+          if common_player.tick_cursor_icons then
+            common_player.tick_cursor_icons(p)
+          end
+          if common_player.tick_selection_frames then
+            common_player.tick_selection_frames(p)
+          end
+          if (game.tick + p) % 3 == 0 and AD_path and AD_path.update_hover_highlight then
+            AD_path.update_hover_highlight(player)
+          end
+          if (game.tick + p) % 60 == 0 and AD_vehicle and AD_vehicle.update_escort_lines then
+            AD_vehicle.update_escort_lines(player)
+          end
         end
-        if common_player.tick_selection_frames then
-          common_player.tick_selection_frames(p)
+      end
+    end
+
+    
+    if mod.player_cursor_renders then
+      local to_clear = {}
+      for p, _ in pairs(mod.player_cursor_renders) do
+        if not (mod.players_with_remote and mod.players_with_remote[p]) then
+          local player = AD.ascertain_player(p)
+          if not (player and player.valid and common_player.has_remote_control and common_player.has_remote_control(player)) then
+            table.insert(to_clear, p)
+          end
         end
-        if (game.tick + p) % 3 == 0 and AD_path and AD_path.update_hover_highlight then
-          AD_path.update_hover_highlight(player)
+      end
+      for _, p in ipairs(to_clear) do
+        if common_player.clear_cursor_icons then
+          common_player.clear_cursor_icons(p)
         end
-        if (game.tick + p) % 60 == 0 and AD_vehicle and AD_vehicle.update_escort_lines then
-          AD_vehicle.update_escort_lines(player)
+        if common_player.sweep_orphan_cursor_renderings then
+          common_player.sweep_orphan_cursor_renderings(p)
         end
       end
     end

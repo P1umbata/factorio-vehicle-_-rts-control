@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.65
+Date: 27. 11. 2026
+  Bugfixes:
+    - Post-fork-merge adjustments for map view cursor icons, obstacle checks (walls, buildings, water) during avoidance, and unsticking ships, amphibious vehicles, and aircraft.
+    - Fixed old vehicle cursor icons getting stuck after loading a save or updating the mod.
+
+---------------------------------------------------------------------------------------------------
 Version: 2.1.64
 Date: 26. 11. 2026
   Features:

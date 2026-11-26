@@ -94,6 +94,7 @@ return function(common_events)
     if mod.bouncing_other and next(mod.bouncing_other) then return true end
     
     if mod.players_with_remote and next(mod.players_with_remote) then return true end
+    if mod.player_cursor_renders and next(mod.player_cursor_renders) then return true end
     
     if mod.rescue_scan_queue and next(mod.rescue_scan_queue) then return true end
     return false

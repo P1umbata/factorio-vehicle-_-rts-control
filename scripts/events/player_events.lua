@@ -22,6 +22,9 @@ return function(common_events)
     if AD_player and AD_player.clear_cursor_icons then
       AD_player.clear_cursor_icons(p)
     end
+    if AD_player and AD_player.sweep_orphan_cursor_renderings then
+      AD_player.sweep_orphan_cursor_renderings(p)
+    end
 
     local player = AD.ascertain_player(p)
     if player and player.valid and AD_player and AD_player.has_remote_control and AD_player.has_remote_control(player) then
@@ -616,6 +619,9 @@ return function(common_events)
     mod.player_data[p].is_selecting_area = true
     if AD_player and AD_player.clear_cursor_icons then
       AD_player.clear_cursor_icons(p)
+    end
+    if AD_player and AD_player.sweep_orphan_cursor_renderings then
+      AD_player.sweep_orphan_cursor_renderings(p)
     end
     AD.entered_event(event, "leave")
   end
