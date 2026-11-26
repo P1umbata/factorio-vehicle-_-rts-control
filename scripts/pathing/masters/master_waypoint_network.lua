@@ -1,0 +1,535 @@
+
+
+
+
+
+return function(common_path)
+
+  local cleanup_hooks = {}
+
+  
+  
+  
+  local function safe_destroy(obj)
+    if not obj then return end
+    local ok = pcall(function()
+      if (type(obj) == "table" or type(obj) == "userdata") and obj.valid then
+        obj.destroy()
+      end
+    end)
+    if not ok then
+      pcall(function()
+        if (type(obj) == "table" or type(obj) == "userdata") and obj.valid then
+          obj:destroy()
+        end
+      end)
+    end
+    pcall(function()
+      if rendering and rendering.destroy then
+        rendering.destroy(obj)
+      end
+    end)
+  end
+
+  
+  
+  
+  common_path.master_register_node_cleanup_hook = function(hook_fn)
+    if type(hook_fn) == "function" then
+      table.insert(cleanup_hooks, hook_fn)
+    end
+  end
+
+  local function trigger_cleanup_hooks(network_id, node_id, node)
+    for _, fn in ipairs(cleanup_hooks) do
+      pcall(fn, network_id, node_id, node)
+    end
+  end
+
+  
+  
+  
+  common_path.master_get_or_create_network = function(network_id, surface, force, owner_type, owner_id)
+    if not network_id then return nil end
+    mod.waypoint_networks = mod.waypoint_networks or {}
+    local net = mod.waypoint_networks[network_id]
+    if not net then
+      local s_idx = (surface and surface.valid and surface.index) or 1
+      local f_name = (type(force) == "table" and force.name) or (type(force) == "string" and force) or "player"
+      net = {
+        id = network_id,
+        surface_index = s_idx,
+        force_name = f_name,
+        owner_type = owner_type or "vehicle",
+        owner_id = owner_id,
+        nodes = {},
+        first_node_id = nil,
+        last_node_id = nil,
+        node_count = 0,
+        is_closed_loop = false,
+        next_uid = 0,
+      }
+      mod.waypoint_networks[network_id] = net
+    end
+    return net
+  end
+
+  common_path.master_destroy_network = function(network_id)
+    if not (network_id and mod.waypoint_networks and mod.waypoint_networks[network_id]) then return end
+    local net = mod.waypoint_networks[network_id]
+    if net.nodes then
+      
+      local node_list = {}
+      for node_id, node in pairs(net.nodes) do
+        table.insert(node_list, { id = node_id, node = node })
+      end
+      for _, item in ipairs(node_list) do
+        local node_id = item.id
+        local node = item.node
+        trigger_cleanup_hooks(network_id, node_id, node)
+        if node.renders then
+          safe_destroy(node.renders.dot_game)
+          safe_destroy(node.renders.dot_chart)
+          safe_destroy(node.renders.line_game)
+          safe_destroy(node.renders.line_chart)
+          if node.renders.edge_seg and common_path.master_destroy_path_segment then
+            common_path.master_destroy_path_segment(node.renders.edge_seg)
+          end
+          node.renders = nil
+        end
+        net.nodes[node_id] = nil
+      end
+    end
+    mod.waypoint_networks[network_id] = nil
+
+    
+    if mod.vehicles then
+      for _, vst in pairs(mod.vehicles) do
+        if vst.target_waypoint and vst.target_waypoint.network_id == network_id then
+          vst.target_waypoint = nil
+          vst.target_waypoint_id = nil
+        end
+      end
+    end
+    if mod.active_convoys then
+      for _, cdata in pairs(mod.active_convoys) do
+        if cdata.target_waypoint and cdata.target_waypoint.network_id == network_id then
+          cdata.target_waypoint = nil
+          cdata.target_waypoint_id = nil
+        end
+      end
+    end
+  end
+
+  
+  
+  
+  common_path.master_create_node = function(network_id, surface, force, pos, next_node_id, options)
+    if not (network_id and pos and pos.x and pos.y) then return nil end
+    local net = common_path.master_get_or_create_network(network_id, surface, force)
+    if not net then return nil end
+
+    options = options or {}
+    local node_id = options.node_id
+    if not node_id then
+      net.next_uid = (net.next_uid or 0) + 1
+      node_id = "wpt_" .. tostring(net.next_uid)
+    end
+
+    
+    
+    if net.nodes and net.nodes[node_id] then
+      local existing = net.nodes[node_id]
+      if math.abs(existing.x - pos.x) < 0.01 and math.abs(existing.y - pos.y) < 0.01 then
+        return node_id, existing
+      end
+      
+      if existing.renders then
+        safe_destroy(existing.renders.dot_game)
+        safe_destroy(existing.renders.dot_chart)
+        safe_destroy(existing.renders.line_game)
+        safe_destroy(existing.renders.line_chart)
+        if existing.renders.edge_seg and common_path.master_destroy_path_segment then
+          common_path.master_destroy_path_segment(existing.renders.edge_seg)
+        end
+        existing.renders = nil
+      end
+    end
+
+    local surf = surface or (net.surface_index and game.surfaces[net.surface_index])
+    local f_name = (type(force) == "table" and force.name) or (type(force) == "string" and force) or net.force_name or "player"
+
+    local is_p = true
+    if options.is_patrol ~= nil then
+      is_p = (options.is_patrol == true)
+    elseif options.persistent ~= nil then
+      is_p = (options.persistent == true)
+    end
+
+    
+    local dot_game = nil
+    local dot_chart = nil
+    if surf and surf.valid and not options.skip_dot and is_p then
+      local color = options.color
+      if not color and common_path.master_get_path_line_style then
+        color = common_path.master_get_path_line_style(is_p)
+      end
+      color = color or { r = 0.75, g = 0.25, b = 0.95, a = 0.85 }
+
+      dot_game = rendering.draw_circle({
+        surface = surf,
+        forces = { f_name },
+        color = color,
+        radius = 0.80,
+        filled = true,
+        target = { x = pos.x, y = pos.y },
+        draw_on_ground = true,
+        render_mode = "game",
+      })
+
+      dot_chart = rendering.draw_circle({
+        surface = surf,
+        forces = { f_name },
+        color = color,
+        radius = 1.25,
+        filled = true,
+        target = { x = pos.x, y = pos.y },
+        draw_on_ground = true,
+        render_mode = "chart",
+      })
+    end
+
+    local node = {
+      id = node_id,
+      network_id = network_id,
+      x = pos.x,
+      y = pos.y,
+      surface_index = (surf and surf.valid and surf.index) or net.surface_index,
+      force_name = f_name,
+      next_node_id = nil,
+      prev_node_id = nil,
+      renders = {
+        dot_game = dot_game,
+        dot_chart = dot_chart,
+        line_game = nil,
+        line_chart = nil,
+      },
+      options = {
+        is_patrol = is_p,
+        persistent = is_p,
+        color = options.color,
+        wait_seconds = (options and options.wait_seconds) or (pos and pos.wait_seconds),
+      },
+      is_loop_waypoint = is_p,
+      persistent = is_p,
+      wait_seconds = (options and options.wait_seconds) or (pos and pos.wait_seconds),
+    }
+
+    net.nodes[node_id] = node
+    net.node_count = (net.node_count or 0) + 1
+
+    if not net.first_node_id then
+      net.first_node_id = node_id
+    end
+    net.last_node_id = node_id
+
+    
+    if next_node_id and net.nodes[next_node_id] then
+      common_path.master_link_nodes(network_id, node_id, next_node_id, options)
+    end
+
+    return node_id, node
+  end
+
+  
+  
+  
+  common_path.master_link_nodes = function(network_id, from_id, to_id, options)
+    local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
+    if not (net and from_id and to_id and net.nodes[from_id] and net.nodes[to_id]) then
+      return false
+    end
+
+    local from_node = net.nodes[from_id]
+    local to_node = net.nodes[to_id]
+
+    
+    if from_node.renders and from_node.renders.edge_seg and common_path.master_destroy_path_segment then
+      common_path.master_destroy_path_segment(from_node.renders.edge_seg)
+      from_node.renders.edge_seg = nil
+    end
+
+    from_node.next_node_id = to_id
+    to_node.prev_node_id = from_id
+
+    local surf = game.surfaces[from_node.surface_index or net.surface_index]
+    if surf and surf.valid and common_path.master_draw_path_segment then
+      local is_p = (options and options.is_patrol ~= nil) and options.is_patrol or (from_node.options and from_node.options.is_patrol) or true
+      local f_pos = { x = from_node.x, y = from_node.y }
+      local t_pos = { x = to_node.x, y = to_node.y }
+      local f_name = from_node.force_name or net.force_name or "player"
+
+      from_node.renders = from_node.renders or {}
+      from_node.renders.edge_seg = common_path.master_draw_path_segment(surf, f_name, f_pos, t_pos, is_p, {
+        skip_dot = true,
+        color = options and options.color,
+        width = options and options.width,
+        ttl = 0,
+      })
+    end
+
+    if to_id == net.first_node_id then
+      net.is_closed_loop = true
+    end
+
+    return true
+  end
+
+  
+  
+  
+  common_path.master_unlink_nodes = function(network_id, from_id)
+    local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
+    if not (net and from_id and net.nodes[from_id]) then return false end
+
+    local from_node = net.nodes[from_id]
+    local to_id = from_node.next_node_id
+    if to_id and net.nodes[to_id] then
+      net.nodes[to_id].prev_node_id = nil
+    end
+
+    from_node.next_node_id = nil
+    if from_node.renders and from_node.renders.edge_seg and common_path.master_destroy_path_segment then
+      common_path.master_destroy_path_segment(from_node.renders.edge_seg)
+      from_node.renders.edge_seg = nil
+    end
+
+    if to_id == net.first_node_id then
+      net.is_closed_loop = false
+    end
+
+    return true
+  end
+
+  
+  
+  
+  common_path.master_delete_node = function(network_id, node_id, reconnect_strategy)
+    local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
+    if not (net and node_id and net.nodes[node_id]) then return false end
+
+    local node = net.nodes[node_id]
+
+    
+    trigger_cleanup_hooks(network_id, node_id, node)
+
+    
+    if node.renders then
+      safe_destroy(node.renders.dot_game)
+      safe_destroy(node.renders.dot_chart)
+      safe_destroy(node.renders.line_game)
+      safe_destroy(node.renders.line_chart)
+      if node.renders.edge_seg and common_path.master_destroy_path_segment then
+        common_path.master_destroy_path_segment(node.renders.edge_seg)
+      end
+      node.renders = nil
+    end
+
+    local prev_id = node.prev_node_id
+    local next_id = node.next_node_id
+
+    
+    if reconnect_strategy == "bridge" and prev_id and next_id and net.nodes[prev_id] and net.nodes[next_id] then
+      common_path.master_link_nodes(network_id, prev_id, next_id, node.options)
+    else
+      if prev_id and net.nodes[prev_id] then
+        common_path.master_unlink_nodes(network_id, prev_id)
+      end
+      if next_id and net.nodes[next_id] then
+        net.nodes[next_id].prev_node_id = nil
+      end
+    end
+
+    
+    if mod.vehicles then
+      for vid, vst in pairs(mod.vehicles) do
+        if vst.target_waypoint and vst.target_waypoint.network_id == network_id and vst.target_waypoint.node_id == node_id then
+          if next_id and net.nodes[next_id] then
+            common_path.master_bind_vehicle_target(vid, network_id, next_id)
+          else
+            vst.target_waypoint = nil
+            vst.target_waypoint_id = nil
+          end
+        end
+      end
+    end
+    if mod.active_convoys then
+      for cid, cdata in pairs(mod.active_convoys) do
+        if cdata.target_waypoint and cdata.target_waypoint.network_id == network_id and cdata.target_waypoint.node_id == node_id then
+          if next_id and net.nodes[next_id] then
+            common_path.master_bind_convoy_target(cid, network_id, next_id)
+          else
+            cdata.target_waypoint = nil
+            cdata.target_waypoint_id = nil
+          end
+        end
+      end
+    end
+
+    
+    if net.first_node_id == node_id then
+      net.first_node_id = next_id
+    end
+    if net.last_node_id == node_id then
+      net.last_node_id = prev_id
+    end
+
+    net.nodes[node_id] = nil
+    net.node_count = math.max(0, (net.node_count or 1) - 1)
+
+    return true
+  end
+
+  
+  
+  
+  common_path.master_find_node_near = function(network_id, pos, radius)
+    local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
+    if not (net and net.nodes and pos and pos.x and pos.y) then return nil end
+    local r = radius or 2.0
+    local r_sq = r * r
+    for node_id, node in pairs(net.nodes) do
+      local dx = node.x - pos.x
+      local dy = node.y - pos.y
+      if (dx * dx + dy * dy) <= r_sq then
+        return node_id, node
+      end
+    end
+    return nil
+  end
+
+  
+  
+  
+  common_path.master_bind_vehicle_target = function(vehicle_id, network_id, node_id)
+    if not (vehicle_id and mod.vehicles and mod.vehicles[vehicle_id]) then return false end
+    local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
+    if not (net and node_id and net.nodes[node_id]) then return false end
+
+    local node = net.nodes[node_id]
+    local vst = mod.vehicles[vehicle_id]
+    vst.target_waypoint = {
+      network_id = network_id,
+      node_id = node_id,
+      target_position = { x = node.x, y = node.y },
+      arrival_distance = 2.0,
+    }
+    vst.target_waypoint_id = node_id
+    return true
+  end
+
+  common_path.master_advance_vehicle_target = function(vehicle_id)
+    if not (vehicle_id and mod.vehicles and mod.vehicles[vehicle_id]) then return nil end
+    local vst = mod.vehicles[vehicle_id]
+    if not (vst.target_waypoint and vst.target_waypoint.network_id and vst.target_waypoint.node_id) then
+      return nil
+    end
+
+    local net = mod.waypoint_networks and mod.waypoint_networks[vst.target_waypoint.network_id]
+    if not (net and net.nodes) then
+      vst.target_waypoint = nil
+      vst.target_waypoint_id = nil
+      return nil
+    end
+
+    local cur_node = net.nodes[vst.target_waypoint.node_id]
+    if not cur_node then
+      vst.target_waypoint = nil
+      vst.target_waypoint_id = nil
+      return nil
+    end
+
+    local next_id = cur_node.next_node_id
+    if (not next_id or not net.nodes[next_id]) and net.is_closed_loop and net.first_node_id then
+      next_id = net.first_node_id
+    end
+    if next_id and net.nodes[next_id] then
+      common_path.master_bind_vehicle_target(vehicle_id, net.id, next_id)
+      return next_id, net.nodes[next_id]
+    end
+
+    
+    vst.target_waypoint = nil
+    vst.target_waypoint_id = nil
+    return nil
+  end
+
+  common_path.master_get_vehicle_target_node = function(vehicle_id)
+    if not (vehicle_id and mod.vehicles and mod.vehicles[vehicle_id]) then return nil end
+    local vst = mod.vehicles[vehicle_id]
+    if not (vst.target_waypoint and vst.target_waypoint.network_id and vst.target_waypoint.node_id) then
+      return nil
+    end
+    local net = mod.waypoint_networks and mod.waypoint_networks[vst.target_waypoint.network_id]
+    return vst.target_waypoint.node_id, (net and net.nodes and net.nodes[vst.target_waypoint.node_id])
+  end
+
+  
+  
+  
+  common_path.master_bind_convoy_target = function(convoy_id, network_id, node_id)
+    if not (convoy_id and mod.active_convoys and mod.active_convoys[convoy_id]) then return false end
+    local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
+    if not (net and node_id and net.nodes[node_id]) then return false end
+
+    local node = net.nodes[node_id]
+    local cdata = mod.active_convoys[convoy_id]
+    cdata.target_waypoint = {
+      network_id = network_id,
+      node_id = node_id,
+      target_position = { x = node.x, y = node.y },
+      arrival_distance = 2.0,
+    }
+    cdata.target_waypoint_id = node_id
+    return true
+  end
+
+  common_path.master_advance_convoy_target = function(convoy_id)
+    if not (convoy_id and mod.active_convoys and mod.active_convoys[convoy_id]) then return nil end
+    local cdata = mod.active_convoys[convoy_id]
+    local net_id = (cdata.target_waypoint and cdata.target_waypoint.network_id) or ("c_" .. tostring(convoy_id))
+    local cur_node_id = (cdata.target_waypoint and cdata.target_waypoint.node_id) or cdata.target_waypoint_id
+
+    local net = mod.waypoint_networks and mod.waypoint_networks[net_id]
+    if not (net and net.nodes) then
+      cdata.target_waypoint = nil
+      cdata.target_waypoint_id = nil
+      return nil
+    end
+
+    local cur_node = cur_node_id and net.nodes[cur_node_id]
+    local next_id = cur_node and cur_node.next_node_id
+    if (not next_id or not net.nodes[next_id]) and net.is_closed_loop and net.first_node_id then
+      next_id = net.first_node_id
+    end
+    if not next_id and not cur_node and net.first_node_id then
+      next_id = net.first_node_id
+    end
+
+    if next_id and net.nodes[next_id] then
+      common_path.master_bind_convoy_target(convoy_id, net.id, next_id)
+      return next_id, net.nodes[next_id]
+    end
+
+    cdata.target_waypoint = nil
+    cdata.target_waypoint_id = nil
+    return nil
+  end
+
+  common_path.master_get_node = function(network_id, node_id)
+    if not (network_id and node_id and mod.waypoint_networks) then return nil end
+    local net = mod.waypoint_networks[network_id]
+    return net and net.nodes and net.nodes[node_id]
+  end
+
+end
