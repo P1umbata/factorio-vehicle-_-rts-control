@@ -127,7 +127,7 @@ return function(common_path)
           
           local path_to_goal = { {position = cand}, {position = goal} }
           local line_clear = common_path.master_validate_direct_path and
-                             common_path.master_validate_direct_path(path_to_goal, vehicle, nil, nil, false, false)
+                             common_path.master_validate_direct_path(path_to_goal, vehicle, nil, nil, false, false, { water_center_only = true })
           if line_clear then
             return cand
           end

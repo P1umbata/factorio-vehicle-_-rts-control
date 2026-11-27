@@ -830,7 +830,7 @@ return function(driving)
     
     local is_overshot = false
     local max_overshot_dist = (mtype == "flying") and 10.0 or 4.0
-    if mtype == "ground" and state.sep and state.sep.tick == game.tick and math.abs(state.sep.bias or 0) > 0.02
+    if (mtype == "ground" or mtype == "water") and state.sep and state.sep.tick == game.tick and math.abs(state.sep.bias or 0) > 0.02
        and state.path and #state.path > 1 then
       max_overshot_dist = 9.0
     end
@@ -1293,7 +1293,7 @@ return function(driving)
     
     local nav_mtype = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle) or "ground"
     local is_takeoff = state.is_taking_off or (vehicle.name and vehicle.name:find("raven2") ~= nil)
-    if driving.separation and not is_spider and nav_mtype == "ground" and not is_takeoff and waypoint and waypoint.x then
+    if driving.separation and not is_spider and (nav_mtype == "ground" or nav_mtype == "water") and not is_takeoff and waypoint and waypoint.x then
       if driving.separation.update(state, vehicle, waypoint, range) then
         return true
       end

@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.66
+Date: 27. 11. 2026
+  Features:
+    - Enabled smooth predictive avoidance and traffic yielding for water vehicles.
+  Changes:
+    - Water route building and path smoothing now account for vessel dimensions and shoreline clearance buffer.
+
+---------------------------------------------------------------------------------------------------
 Version: 2.1.65
 Date: 27. 11. 2026
   Bugfixes:

@@ -66,11 +66,11 @@ function CollisionMasks.get_water_mask(proto_mask, avoid_rocks, avoid_trees)
 
   
   if not next(layers) then
-    layers.ground_tile = true
     layers.cliff = true
   else
     layers.player = nil
   end
+  layers.ground_tile = true
 
   if avoid_rocks == nil then avoid_rocks = false end
   if avoid_trees == nil then avoid_trees = false end

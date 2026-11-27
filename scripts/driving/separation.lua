@@ -77,10 +77,17 @@ local function dims_of(entity, state)
       l = math.abs(cb.right_bottom.y - cb.left_top.y)
     end
     local hw, hl = w / 2, l / 2
-    d = {hw = hw, hl = hl, w = w, l = l, r = math.sqrt(hw * hw + hl * hl)}
+    local mtype = (m and m.mtype)
+      or (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(entity))
+      or "ground"
+    d = {hw = hw, hl = hl, w = w, l = l, r = math.sqrt(hw * hw + hl * hl), mtype = mtype}
     dims[name] = d
   end
   return d
+end
+
+local function is_incompatible_mtype(a, b)
+  return (a == "ground" and b == "water") or (a == "water" and b == "ground")
 end
 
 
@@ -202,6 +209,7 @@ local function snapshot(entity, id, tick, name)
         vx = fx * s, vy = fy * s,
         fx = fx, fy = fy, sx = -fy, sy = fx,
         hw = d.hw, hl = d.hl, w = d.w, l = d.l, r = d.r,
+        mtype = d.mtype or "ground",
         driven = driven,
         parked = (not driven) and abs_speed < 0.01,
         state = ns,
@@ -331,6 +339,7 @@ local function observe(sep, state, my_id, my_d, px, py, my_vx, my_vy, my_speed, 
   local in_convoy = state.drive_mode == "convoy" and state.convoy_id ~= nil
   local my_long = math.max(my_d.hl, my_d.hw)
   local my_r = my_d.r
+  local my_mtype = my_d.mtype or "ground"
   local hard_stop = my_speed * my_speed / (2 * ASSIST_MAX)
   if snap_tick ~= tick then snap_tick, snap = tick, {} end
   local readings = snap
@@ -339,6 +348,9 @@ local function observe(sep, state, my_id, my_d, px, py, my_vx, my_vy, my_speed, 
     local rec = readings[id]
     if rec == nil then rec = snapshot(near[i], id, tick) end
     local dx, dy, dist2, closing
+    if rec and is_incompatible_mtype(my_mtype, rec.mtype or "ground") then
+      rec = false
+    end
     if rec then
       dx, dy = rec.x - px, rec.y - py
       dist2 = dx * dx + dy * dy
@@ -424,25 +436,74 @@ local function free_run(px, py, dx, dy, v, list, extra, limit, t0)
 end
 
 
-local function get_obstacle_flags(vehicle, state)
+local function get_obstacle_profile(vehicle, state, mtype)
+  local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state)
+  local resolved_mtype = mtype or (pdata and pdata.mtype)
+    or (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle))
+    or "ground"
   local avoid_rocks, avoid_trees
-  if AD_vehicle and AD_vehicle.master_get_vehicle_buffer then
+  if pdata then
+    avoid_rocks, avoid_trees = pdata.avoid_rocks, pdata.avoid_trees
+  elseif AD_vehicle and AD_vehicle.master_get_vehicle_buffer then
     local _, _, _, _, rocks, trees = AD_vehicle.master_get_vehicle_buffer(vehicle, state)
     avoid_rocks, avoid_trees = rocks, trees
   end
-  return avoid_rocks, avoid_trees
+  return resolved_mtype, avoid_rocks, avoid_trees, pdata and pdata.mask_layers
 end
 
 
-local function scan_static_corridor(vehicle, state, pos, dir_x, dir_y, start_offset, dist, clearance_r, find_first)
+local function is_tile_area_blocked(surface, px, py, clearance_r, mtype, v_mask_layers)
+  if mtype ~= "water" then
+    if AD_collision and AD_collision.is_water_tile_near then
+      return AD_collision.is_water_tile_near(surface, px, py, clearance_r)
+    elseif AD_collision and AD_collision.is_water_tile then
+      return AD_collision.is_water_tile(surface, { x = px, y = py })
+    end
+    return false
+  end
+
+  if not (AD_collision and AD_collision.master_is_tile_impassable) then
+    if AD_collision and AD_collision.is_water_tile then
+      return not AD_collision.is_water_tile(surface, { x = px, y = py })
+    end
+    return false
+  end
+
+  local r_int = math.ceil(clearance_r)
+  local r_sq = clearance_r * clearance_r
+  for dy = -r_int, r_int do
+    for dx = -r_int, r_int do
+      if (dx * dx + dy * dy) <= r_sq then
+        local tile = surface.get_tile(math.floor(px + dx), math.floor(py + dy))
+        if AD_collision.master_is_tile_impassable(tile, mtype, v_mask_layers) then
+          return true
+        end
+        local tinfo = AD_collision.master_get_tile_info and AD_collision.master_get_tile_info(tile)
+        if tinfo and tinfo.is_lava then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+
+local function scan_static_corridor(vehicle, state, pos, dir_x, dir_y, start_offset, dist, clearance_r, find_first, mtype)
   if dist <= 0.05 then return true, nil end
   local surface = vehicle.surface
   local sx = pos.x + dir_x * start_offset
   local sy = pos.y + dir_y * start_offset
   local ex = sx + dir_x * dist
   local ey = sy + dir_y * dist
-  local avoid_rocks, avoid_trees = get_obstacle_flags(vehicle, state)
-  local opts = {mtype = "ground", ignore_vehicles = true, avoid_rocks = avoid_rocks, avoid_trees = avoid_trees}
+  local resolved_mtype, avoid_rocks, avoid_trees, v_mask_layers = get_obstacle_profile(vehicle, state, mtype)
+  local opts = {
+    mtype = resolved_mtype,
+    ignore_vehicles = true,
+    avoid_rocks = avoid_rocks,
+    avoid_trees = avoid_trees,
+    v_mask_layers = v_mask_layers,
+  }
   local margin = clearance_r + 1.5
   local found = surface.find_entities_filtered{
     area = {
@@ -455,9 +516,7 @@ local function scan_static_corridor(vehicle, state, pos, dir_x, dir_y, start_off
     local r = s / steps
     local pt = { x = sx + (ex - sx) * r, y = sy + (ey - sy) * r }
     local hit_dist = find_first and (dist * r) or nil
-    if AD_collision and AD_collision.is_water_tile_near and AD_collision.is_water_tile_near(surface, pt.x, pt.y, clearance_r) then
-      return false, hit_dist
-    elseif AD_collision and AD_collision.is_water_tile and AD_collision.is_water_tile(surface, pt) then
+    if is_tile_area_blocked(surface, pt.x, pt.y, clearance_r, resolved_mtype, v_mask_layers) then
       return false, hit_dist
     end
     for i = 1, #found do
@@ -473,7 +532,7 @@ local function scan_static_corridor(vehicle, state, pos, dir_x, dir_y, start_off
 end
 
 
-local function corridor_clear(vehicle, state, pos, dir_x, dir_y, dist, my_r)
+local function corridor_clear(vehicle, state, pos, dir_x, dir_y, dist, my_r, mtype)
   if dist <= 0.05 then return true end
   local end_pt = { x = pos.x + dir_x * dist, y = pos.y + dir_y * dist }
   if AD_path and AD_path.master_validate_direct_path then
@@ -483,7 +542,7 @@ local function corridor_clear(vehicle, state, pos, dir_x, dir_y, dist, my_r)
       { ignore_all_vehicles = true, is_departure = true }
     )
   end
-  local ok = scan_static_corridor(vehicle, state, pos, dir_x, dir_y, 0, dist, my_r, false)
+  local ok = scan_static_corridor(vehicle, state, pos, dir_x, dir_y, 0, dist, my_r, false, mtype)
   return ok
 end
 
@@ -492,7 +551,7 @@ local function hull(pos, d, orientation, margin)
 end
 
 
-local function unpin(state, vehicle, pos, my_d, list, my_id)
+local function unpin(state, vehicle, pos, my_d, list, my_id, mtype)
   for i = 1, #list do
     local n = list[i]
     local dx, dy = n.x - pos.x, n.y - pos.y
@@ -510,7 +569,7 @@ local function unpin(state, vehicle, pos, my_d, list, my_id)
         end
         local step = math.min(0.08, depth + 0.02)
         local target = {x = pos.x + ax * step, y = pos.y + ay * step}
-        if Validator.is_valid_aura_shift(vehicle.surface, target, vehicle, n.id, "ground") then
+        if Validator.is_valid_aura_shift(vehicle.surface, target, vehicle, n.id, mtype or my_d.mtype or "ground") then
           vehicle.teleport(target)
           state.sep.unpinned_tick = game.tick
           return true
@@ -630,7 +689,7 @@ return function(driving)
     local mtype = (pdata and pdata.mtype) or (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
     local is_takeoff = state.is_taking_off or (vehicle.name and vehicle.name:find("raven2") ~= nil)
 
-    if not is_enabled(tick) or state.is_spider or is_flying_or_spider(state) or mtype ~= "ground" or is_takeoff then
+    if not is_enabled(tick) or state.is_spider or is_flying_or_spider(state) or (mtype ~= "ground" and mtype ~= "water") or is_takeoff then
       sep.bias = 0
       sep.hold_since, sep.hold_by, sep.swerve, sep.pick = nil, nil, nil, nil
       return nil
@@ -676,7 +735,7 @@ return function(driving)
       return nil
     end
 
-    if unpin(state, vehicle, pos, my_d, list, my_id) then
+    if unpin(state, vehicle, pos, my_d, list, my_id, mtype) then
       sep.cap = 0
       return nil
     end
@@ -745,7 +804,7 @@ return function(driving)
                   local reach = math.min(dev_look, 2 * my_r + 1)
                   local far = reach + math.min(8, stop_dist) + 2
                   local check_dist = math.min(far, math.max(reach, wlen + 1))
-                  ok = corridor_clear(vehicle, state, pos, cx, cy, check_dist, my_r)
+                  ok = corridor_clear(vehicle, state, pos, cx, cy, check_dist, my_r, mtype)
                   if recheck then sep.probe_tick = tick end
                   if not ok then
                     bad = bad or {}
@@ -776,7 +835,7 @@ return function(driving)
                 if free_run(pos.x, pos.y, cx, cy, eval_speed, list, SQUEEZE_MARGIN, dev_look) >= dev_look then
                   local reach = math.min(dev_look, 2 * my_r + 1)
                   local check_dist = math.min(reach + 4, math.max(reach, wlen + 1))
-                  if scan_static_corridor(vehicle, state, pos, cx, cy, 0, check_dist, my_r, false) then
+                  if scan_static_corridor(vehicle, state, pos, cx, cy, 0, check_dist, my_r, false, mtype) then
                     best_k = k
                     squeeze = "round"
                     break
@@ -894,7 +953,7 @@ return function(driving)
     local obs_cap = nil
     if (sep.swerve or math.abs(bias) > 0.005) and wlen > 0.05 and speed >= -0.005 then
       local obs_look = math.min(stop_dist + COMFORT_BUFFER + 2, math.max(4, wlen + 1))
-      local obs_ok, obs_hit_d = scan_static_corridor(vehicle, state, pos, mx, my, my_d.hl, obs_look, my_d.hw + 0.15, true)
+      local obs_ok, obs_hit_d = scan_static_corridor(vehicle, state, pos, mx, my, my_d.hl, obs_look, my_d.hw + 0.15, true, mtype)
       if not obs_ok then
         terrain_ahead = true
         if sep.pick then
@@ -977,7 +1036,7 @@ return function(driving)
           if d < room then room = d end
         end
         if room >= REVERSE_ROOM
-           and scan_static_corridor(vehicle, state, pos, -hx, -hy, my_d.hl, REVERSE_ROOM + 0.5, my_d.hw + 0.15, false) then
+           and scan_static_corridor(vehicle, state, pos, -hx, -hy, my_d.hl, REVERSE_ROOM + 0.5, my_d.hw + 0.15, false, mtype) then
           sep.reverse_tick = tick
           sep.hold_since, sep.hold_by = nil, nil
           state.aura_override_ticks = REVERSE_TICKS
@@ -1086,19 +1145,23 @@ return function(driving)
   
   Sep.shift_into_vehicle = function(vehicle, target)
     local my_d = dims_of(vehicle)
+    local my_mtype = my_d.mtype or "ground"
     local found = vehicle.surface.find_entities_filtered{position = target, radius = my_d.r + 4, type = "car"}
     local my_id = vehicle.unit_number
     local now, after
     for i = 1, #found do
       local e = found[i]
       if e.valid and e.unit_number ~= my_id and not is_flying_or_spider(e) and not is_excluded_proxy(e) then
-        after = after or hull(target, my_d, vehicle.orientation, 0.05)
-        local theirs = hull(e.position, dims_of(e), e.orientation, 0.05)
-        local hit_after, depth_after = Geometry.check_obb_intersection(after, theirs)
-        if hit_after then
-          now = now or hull(vehicle.position, my_d, vehicle.orientation, 0.05)
-          local hit_now, depth_now = Geometry.check_obb_intersection(now, theirs)
-          if not hit_now or depth_after > depth_now then return true end
+        local their_d = dims_of(e)
+        if not is_incompatible_mtype(my_mtype, their_d.mtype or "ground") then
+          after = after or hull(target, my_d, vehicle.orientation, 0.05)
+          local theirs = hull(e.position, their_d, e.orientation, 0.05)
+          local hit_after, depth_after = Geometry.check_obb_intersection(after, theirs)
+          if hit_after then
+            now = now or hull(vehicle.position, my_d, vehicle.orientation, 0.05)
+            local hit_now, depth_now = Geometry.check_obb_intersection(now, theirs)
+            if not hit_now or depth_after > depth_now then return true end
+          end
         end
       end
     end

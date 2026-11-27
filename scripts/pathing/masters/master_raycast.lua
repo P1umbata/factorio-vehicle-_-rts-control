@@ -513,11 +513,11 @@ return function(common_path)
             need_tile_steps = false
           end
         elseif need_tile_steps and mtype == "water" then
-          local v_rad = v_size_safe / 2.0
-          local g_seg_min_x = (p1.x < p2.x and p1.x or p2.x) - v_rad
-          local g_seg_max_x = (p1.x > p2.x and p1.x or p2.x) + v_rad
-          local g_seg_min_y = (p1.y < p2.y and p1.y or p2.y) - v_rad
-          local g_seg_max_y = (p1.y > p2.y and p1.y or p2.y) + v_rad
+          local land_clearance_r = (options and options.water_center_only) and 0.25 or ((v_size_safe / 2.0) + full_base_buf)
+          local g_seg_min_x = (p1.x < p2.x and p1.x or p2.x) - land_clearance_r
+          local g_seg_max_x = (p1.x > p2.x and p1.x or p2.x) + land_clearance_r
+          local g_seg_min_y = (p1.y < p2.y and p1.y or p2.y) - land_clearance_r
+          local g_seg_max_y = (p1.y > p2.y and p1.y or p2.y) + land_clearance_r
 
           local ok, g_count = pcall(function()
             return surface.count_tiles_filtered{
@@ -539,6 +539,7 @@ return function(common_path)
 
         
         if need_tile_steps then
+          local use_tile_buffer = (mtype == "ground") or (mtype == "water" and not (options and options.water_center_only))
           local step_size = 0.5
           local steps = math.ceil(dist / step_size)
           for s = 0, steps do
@@ -552,28 +553,22 @@ return function(common_path)
               local t = math.max(0, step_dist / v_size_safe)
               curr_buf = 0.1 + t * (full_base_buf - 0.1)
             end
-            local water_clearance_r = (v_size_safe / 2.0) + curr_buf
+            local tile_clearance_r = (v_size_safe / 2.0) + curr_buf
 
-            if mtype == "ground" then
-              if is_tile_buffer_colliding(surface, px, py, water_clearance_r, step_dist) then
-                if options and options.find_first_obstacle then
-                  options.first_obstacle = {
-                    type = "tile",
-                    hit_pos = { x = px, y = py }
-                  }
-                end
-                return false
-              end
+            local hit_tile = false
+            if use_tile_buffer then
+              hit_tile = is_tile_buffer_colliding(surface, px, py, tile_clearance_r, step_dist)
             else
-              if is_impassable_tile(surface, px, py) then
-                if options and options.find_first_obstacle then
-                  options.first_obstacle = {
-                    type = "tile",
-                    hit_pos = { x = px, y = py }
-                  }
-                end
-                return false
+              hit_tile = is_impassable_tile(surface, px, py)
+            end
+            if hit_tile then
+              if options and options.find_first_obstacle then
+                options.first_obstacle = {
+                  type = "tile",
+                  hit_pos = { x = px, y = py }
+                }
               end
+              return false
             end
           end
         end
