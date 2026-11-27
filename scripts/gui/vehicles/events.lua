@@ -2,6 +2,107 @@ return function(M)
   local player_vehicles = M.player_vehicles
   local gui_names = M.gui_names
   local col_names = M.col_names
+  local settings_data = require("scripts.gui.vehicles.settings_data")
+
+  local SETTINGS_SLIDER_MAP = {
+    set_spacing_mult = { section = "formations", key = "spacing_mult", min = 0.2, max = 3.0, step = 0.1, unit = "x" },
+    set_spacing_padding = { section = "formations", key = "spacing_padding", min = 0, max = 20, step = 1, unit_key = "AD-GUI.unit-tiles" },
+    set_spacing_tiles = { section = "formations", key = "spacing_tiles", min = 1.0, max = 60.0, step = 0.1, btn_step = 0.5, unit_key = "AD-GUI.unit-tiles" },
+  }
+
+  local function format_setting_value(cfg, raw_val, elem)
+    local min_v = (elem and elem.tags and elem.tags.slider_min) or cfg.min
+    local max_v = (elem and elem.tags and elem.tags.slider_max) or cfg.max
+    local val = raw_val
+    if cfg.step and cfg.step < 1 then
+      val = math.floor((val / cfg.step) + 0.5) * cfg.step
+    else
+      val = math.floor(val + 0.5)
+    end
+    val = math.max(min_v, math.min(max_v, val))
+    local str
+    if cfg.step and cfg.step < 1 then
+      val = tonumber(string.format("%.1f", val))
+      str = string.format("%.1f", val)
+    else
+      val = math.floor(val)
+      str = tostring(val)
+    end
+    if cfg.unit_key then
+      return val, {"", str, {cfg.unit_key}}
+    end
+    if cfg.unit and cfg.unit ~= "" then
+      str = str .. " " .. cfg.unit
+    end
+    return val, str
+  end
+
+  local function resolve_formation_target(player, elem)
+    mod.player_data = mod.player_data or {}
+    mod.player_data[player.index] = mod.player_data[player.index] or {}
+    local p_data = mod.player_data[player.index]
+
+    local mode = (elem.tags and elem.tags.filter_mode) or p_data.formation_cfg_mode or "type"
+    local target_val = (elem.tags and elem.tags.filter_value) or p_data.formation_cfg_val or "ground"
+    if mode == "all" then
+      mode = "type"
+      target_val = "ground"
+    end
+    local g_type = (elem.tags and elem.tags.group_type) or p_data.formation_cfg_group_type or (mode == "type" and target_val ~= "all" and target_val) or nil
+
+    if mode == "model" and target_val ~= "all" and not g_type then
+      g_type = (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(target_val))
+            or (AD_sensors and AD_sensors.follow and AD_sensors.follow.get_model_movement_type and AD_sensors.follow.get_model_movement_type(target_val, player))
+            or "ground"
+    end
+
+    p_data.formation_cfg_mode = mode
+    p_data.formation_cfg_val = target_val
+    p_data.formation_cfg_group_type = g_type
+    return p_data, mode, target_val, g_type
+  end
+
+  local function save_formation_setting(player, p_data, mode, target_val, g_type, section, key, val)
+    if section == "formations" and mode ~= "all" then
+      if mode == "model" and target_val ~= "all" then
+        p_data.formation_settings_models = p_data.formation_settings_models or {}
+        local cur_m = p_data.formation_settings_models[target_val] or {}
+        cur_m[key] = val
+        p_data.formation_settings_models[target_val] = cur_m
+      elseif mode == "type" and target_val ~= "all" then
+        p_data.formation_settings_types = p_data.formation_settings_types or {}
+        local cur_t = p_data.formation_settings_types[target_val] or {}
+        cur_t[key] = val
+        p_data.formation_settings_types[target_val] = cur_t
+      end
+
+      local main_gui = player.gui.screen[gui_names.frames.main]
+      local inner = main_gui and main_gui.valid and main_gui["inner-frame"]
+      local tabbed_pane = inner and inner.valid and inner["AD_vehicles_tabbed_pane"]
+      local pane_formation = tabbed_pane and tabbed_pane.valid and tabbed_pane["AD_formation_tab_pane"]
+      local filter_card = pane_formation and pane_formation["formation_filter_frame"]
+      local status_flow = filter_card and filter_card["formation_status_row"]
+      if status_flow and status_flow.valid then
+        local status_lbl = status_flow["formation_status_lbl"]
+        if status_lbl and status_lbl.valid then
+          status_lbl.caption = {"AD-GUI.follow-status-custom"}
+          pcall(function() status_lbl.style = "bold_label" end)
+        end
+        if not status_flow[AD.gui_vehicles_prefix .. "formation_reset_override"] then
+          status_flow.add({
+            type = "button",
+            name = AD.gui_vehicles_prefix .. "formation_reset_override",
+            caption = {"AD-GUI.follow-reset-override"},
+            tooltip = {"AD-GUI.follow-reset-override-tt"},
+            style = "tool_button",
+            tags = { action = "reset_formation_override", is_global_tab = true },
+          })
+        end
+      end
+    else
+      settings_data.set_setting_value(player, section, key, val)
+    end
+  end
 
   
   
@@ -148,6 +249,123 @@ return function(M)
       end
 
       AD.entered_function(AD.EMPTY_TAB, "leave", "reset follow override")
+      return
+    end
+
+    
+    if element.tags and (element.tags.action == "switch_formation_fleet_filter" or element.tags.action == "switch_settings_fleet_filter") then
+      local f_mode = element.tags.filter_mode or "all"
+      local f_val = element.tags.filter_value or "all"
+      local g_type = element.tags.group_type or (f_mode == "type" and f_val) or nil
+
+      mod.player_data = mod.player_data or {}
+      mod.player_data[player.index] = mod.player_data[player.index] or {}
+      local p_data = mod.player_data[player.index]
+
+      local cur_mode = p_data.formation_cfg_mode or "all"
+      local cur_val = p_data.formation_cfg_val or "all"
+      if cur_mode == f_mode and cur_val == f_val then
+        AD.entered_function(AD.EMPTY_TAB, "leave", "formation filter already active")
+        return
+      end
+
+      if f_mode == "model" and f_val ~= "all" and not g_type then
+        g_type = (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(f_val))
+              or (AD_sensors and AD_sensors.follow and AD_sensors.follow.get_model_movement_type and AD_sensors.follow.get_model_movement_type(f_val, player))
+              or "ground"
+      end
+
+      p_data.formation_cfg_mode = f_mode
+      p_data.formation_cfg_val = f_val
+      p_data.formation_cfg_group_type = g_type
+
+      local pane_formation
+      local cur = element
+      while cur and cur.valid do
+        if cur.name == "AD_formation_tab_pane" or cur.name == "AD_settings_tab_pane" then
+          pane_formation = cur
+          break
+        end
+        cur = cur.parent
+      end
+      if not (pane_formation and pane_formation.valid) then
+        local main_frame = player.gui.screen[gui_names.frames.main]
+        local inner = main_frame and main_frame.valid and main_frame["inner-frame"]
+        local tabbed_pane = inner and inner.valid and inner["AD_vehicles_tabbed_pane"]
+        pane_formation = tabbed_pane and tabbed_pane.valid and (tabbed_pane["AD_formation_tab_pane"] or tabbed_pane["AD_settings_tab_pane"])
+      end
+      if pane_formation and pane_formation.valid and M.formation_tab and M.formation_tab.populate_formation_tab then
+        M.formation_tab.populate_formation_tab(player, pane_formation)
+      end
+      if M.formation_preview and M.formation_preview.update_preview_slots then
+        M.formation_preview.update_preview_slots(player, f_mode, f_val, g_type)
+      end
+
+      AD.entered_function(AD.EMPTY_TAB, "leave", "switched formation filter")
+      return
+    end
+
+    
+    if (element.tags and (element.tags.action == "reset_formation_override" or element.tags.action == "reset_settings_override"))
+       or element.name == AD.gui_vehicles_prefix .. "formation_reset_override"
+       or element.name == AD.gui_vehicles_prefix .. "settings_reset_override" then
+      mod.player_data = mod.player_data or {}
+      mod.player_data[player.index] = mod.player_data[player.index] or {}
+      local p_data = mod.player_data[player.index]
+
+      local mode = p_data.formation_cfg_mode or "all"
+      local val = p_data.formation_cfg_val or "all"
+      if mode == "model" and p_data.formation_settings_models then
+        p_data.formation_settings_models[val] = nil
+      elseif mode == "type" and p_data.formation_settings_types then
+        p_data.formation_settings_types[val] = nil
+      end
+
+      local pane_formation
+      local cur = element
+      while cur and cur.valid do
+        if cur.name == "AD_formation_tab_pane" or cur.name == "AD_settings_tab_pane" then
+          pane_formation = cur
+          break
+        end
+        cur = cur.parent
+      end
+      if not (pane_formation and pane_formation.valid) then
+        local main_frame = player.gui.screen[gui_names.frames.main]
+        local inner = main_frame and main_frame.valid and main_frame["inner-frame"]
+        local tabbed_pane = inner and inner.valid and inner["AD_vehicles_tabbed_pane"]
+        pane_formation = tabbed_pane and tabbed_pane.valid and (tabbed_pane["AD_formation_tab_pane"] or tabbed_pane["AD_settings_tab_pane"])
+      end
+      if pane_formation and pane_formation.valid and M.formation_tab and M.formation_tab.populate_formation_tab then
+        M.formation_tab.populate_formation_tab(player, pane_formation)
+      end
+      if M.formation_preview and M.formation_preview.update_preview_slots then
+        M.formation_preview.update_preview_slots(player, mode, val, p_data.formation_cfg_group_type)
+      end
+
+      AD.entered_function(AD.EMPTY_TAB, "leave", "reset formation override")
+      return
+    end
+
+    
+    if element.tags and element.tags.action == "set_formation_shape" then
+      local shape_id = element.tags.shape or "circle"
+      local p_data, mode, target_val, g_type = resolve_formation_target(player, element)
+      save_formation_setting(player, p_data, mode, target_val, g_type, "formations", "shape", shape_id)
+
+      local shapes_flow = element.parent
+      if shapes_flow and shapes_flow.valid then
+        for _, child in ipairs(shapes_flow.children) do
+          if child and child.valid and child.tags and child.tags.action == "set_formation_shape" then
+            child.toggled = (child.tags.shape == shape_id)
+          end
+        end
+      end
+      if M.formation_preview and M.formation_preview.update_preview_slots then
+        M.formation_preview.update_preview_slots(player, mode, target_val, g_type)
+      end
+
+      AD.entered_function(AD.EMPTY_TAB, "leave", "selected formation shape")
       return
     end
 
@@ -428,6 +646,51 @@ return function(M)
       AD.entered_function(AD.EMPTY_TAB, "leave", "follow stepper button clicked")
       return
 
+    end
+
+    
+    if AD.prefixed(element.name, AD.gui_vehicles_prefix .. "set_") then
+      local is_dec = string.sub(element.name, -4) == "_dec"
+      local is_inc = string.sub(element.name, -4) == "_inc"
+      if is_dec or is_inc then
+        local base = string.sub(element.name, string.len(AD.gui_vehicles_prefix) + 1, -5)
+        local cfg = SETTINGS_SLIDER_MAP[base]
+        if cfg then
+          local p_data, mode, target_val, g_type = resolve_formation_target(player, element)
+
+          local cur
+          if cfg.section == "formations" and mode ~= "all" then
+            local eff = settings_data.get_effective_formation_settings(player, (mode == "model" and target_val), (mode == "type" and target_val) or g_type)
+            cur = eff[cfg.key]
+            if cur == nil and cfg.key == "spacing_tiles" then
+              local v_size = settings_data.get_vehicle_size(target_val, player)
+              cur = settings_data.compute_spacing(v_size, eff)
+            end
+          else
+            local s = settings_data.get_player_settings(player)
+            cur = (s and s[cfg.section] and s[cfg.section][cfg.key]) or cfg.min
+          end
+
+          local step_delta = cfg.btn_step or cfg.step or 1
+          local raw_val = is_dec and (cur - step_delta) or (cur + step_delta)
+          local val, str = format_setting_value(cfg, raw_val, element)
+
+          save_formation_setting(player, p_data, mode, target_val, g_type, cfg.section, cfg.key, val)
+
+          local row = element.parent
+          if row and row.valid then
+            local slider = row[AD.gui_vehicles_prefix .. base .. "_slider"]
+            local lbl = row[AD.gui_vehicles_prefix .. base .. "_lbl"]
+            if slider and slider.valid then slider.slider_value = val end
+            if lbl and lbl.valid then lbl.caption = str end
+          end
+          if M.formation_preview and M.formation_preview.update_preview_slots then
+            M.formation_preview.update_preview_slots(player, mode, target_val, g_type)
+          end
+          AD.entered_function(AD.EMPTY_TAB, "leave", "settings stepper clicked")
+          return
+        end
+      end
     end
 
     local id  = AD.number_from_string(element.name, AD_gui.vehicles_id_pattern)
@@ -905,6 +1168,9 @@ return function(M)
     end
 
     if elem.selected_tab_index == 1 then
+      if M.formation_preview and M.formation_preview.hide_preview_frame then
+        M.formation_preview.hide_preview_frame(player)
+      end
       if M.follow_tab and M.follow_tab.exit_config_mode then
         M.follow_tab.exit_config_mode(player)
       elseif M.follow_tab and M.follow_tab.clear_preview then
@@ -912,6 +1178,9 @@ return function(M)
       end
       player_vehicles.init_gui(player)
     elseif elem.selected_tab_index == 2 then
+      if M.formation_preview and M.formation_preview.hide_preview_frame then
+        M.formation_preview.hide_preview_frame(player)
+      end
       if p_data then
         p_data.follow_cfg_manual_select = nil
       end
@@ -924,7 +1193,20 @@ return function(M)
       elseif M.follow_tab and M.follow_tab.update_preview then
         M.follow_tab.update_preview(player)
       end
+    elseif elem.selected_tab_index == 3 then
+      if M.follow_tab and M.follow_tab.exit_config_mode then
+        M.follow_tab.exit_config_mode(player)
+      elseif M.follow_tab and M.follow_tab.clear_preview then
+        M.follow_tab.clear_preview(player)
+      end
+      local pane_formation = elem["AD_formation_tab_pane"]
+      if pane_formation and pane_formation.valid and M.formation_tab and M.formation_tab.populate_formation_tab then
+        M.formation_tab.populate_formation_tab(player, pane_formation)
+      end
     else
+      if M.formation_preview and M.formation_preview.hide_preview_frame then
+        M.formation_preview.hide_preview_frame(player)
+      end
       if M.follow_tab and M.follow_tab.exit_config_mode then
         M.follow_tab.exit_config_mode(player)
       elseif M.follow_tab and M.follow_tab.clear_preview then
@@ -1181,6 +1463,27 @@ return function(M)
     local player = game.players[event.player_index]
     if not (player and player.valid) then return end
 
+    if AD.prefixed(elem.name, AD.gui_vehicles_prefix .. "set_") and string.sub(elem.name, -7) == "_slider" then
+      local base = string.sub(elem.name, string.len(AD.gui_vehicles_prefix) + 1, -8)
+      local cfg = SETTINGS_SLIDER_MAP[base]
+      if cfg then
+        local raw_val = elem.slider_value
+        local val, str = format_setting_value(cfg, raw_val, elem)
+        local p_data, mode, target_val, g_type = resolve_formation_target(player, elem)
+        save_formation_setting(player, p_data, mode, target_val, g_type, cfg.section, cfg.key, val)
+
+        local row = elem.parent
+        if row and row.valid then
+          local lbl = row[AD.gui_vehicles_prefix .. base .. "_lbl"]
+          if lbl and lbl.valid then lbl.caption = str end
+        end
+        if M.formation_preview and M.formation_preview.update_preview_slots then
+          M.formation_preview.update_preview_slots(player, mode, target_val, g_type)
+        end
+        return
+      end
+    end
+
     mod.player_data = mod.player_data or {}
     mod.player_data[player.index] = mod.player_data[player.index] or {}
     local p_data = mod.player_data[player.index]
@@ -1202,5 +1505,20 @@ return function(M)
     elseif elem.name == AD.gui_vehicles_prefix .. "follow_angle_slider" then
       player_vehicles.apply_follow_angle_change(player, f_set, parent, val)
     end
+  end
+
+  
+  
+  
+  player_vehicles.on_gui_location_changed = function(event)
+    AD.entered_function({event})
+    local elem = event.element
+    if elem and elem.valid and elem.name == gui_names.frames.main then
+      local player = AD.ascertain_player(event.player_index)
+      if player and player.valid and M.formation_preview and M.formation_preview.sync_dock_location then
+        M.formation_preview.sync_dock_location(player)
+      end
+    end
+    AD.entered_function("leave")
   end
 end

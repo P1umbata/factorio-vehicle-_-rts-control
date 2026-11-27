@@ -40,7 +40,7 @@ return function(common_vehicle)
     
     local proto
     if type(vehicle_or_name) ~= "string" and vehicle_or_name.valid then
-      proto = vehicle_or_name.prototype
+      proto = (vehicle_or_name.object_name == "LuaEntityPrototype" and vehicle_or_name) or vehicle_or_name.prototype
     elseif type(vehicle_or_name) == "string" and prototypes and prototypes.entity then
       proto = prototypes.entity[name]
     end

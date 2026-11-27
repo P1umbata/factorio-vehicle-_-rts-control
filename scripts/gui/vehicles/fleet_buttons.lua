@@ -33,13 +33,14 @@ return function(M)
     end
 
     local btn_name = AD.gui_vehicles_prefix .. (tag_action or "fleet_filter") .. "_" .. tostring(mode) .. "_" .. tostring(val)
+    local btn_style = is_active and "yellow_slot_button" or "slot_button"
     if opts.sprite then
       flow.add{
         type = "sprite-button",
         name = btn_name,
         sprite = opts.sprite,
         tooltip = opts.tooltip,
-        style = "slot_button",
+        style = btn_style,
         toggled = is_active,
         tags = tags,
       }
@@ -49,17 +50,18 @@ return function(M)
         name = btn_name,
         caption = opts.caption,
         tooltip = opts.tooltip,
-        style = "slot_button",
+        style = btn_style,
         toggled = is_active,
         tags = tags,
       }
       b.style.font = "default-bold"
-      b.style.font_color = {1, 1, 1}
-      b.style.hovered_font_color = {1, 1, 1}
-      b.style.clicked_font_color = {1, 1, 1}
-      b.style.selected_font_color = {1, 1, 1}
-      b.style.selected_hovered_font_color = {1, 1, 1}
-      b.style.selected_clicked_font_color = {1, 1, 1}
+      local tc = is_active and {1, 0.9, 0.3} or {1, 1, 1}
+      b.style.font_color = tc
+      b.style.hovered_font_color = tc
+      b.style.clicked_font_color = tc
+      b.style.selected_font_color = tc
+      b.style.selected_hovered_font_color = tc
+      b.style.selected_clicked_font_color = tc
     end
   end
 

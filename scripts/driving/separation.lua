@@ -248,7 +248,7 @@ local function shared_index(vehicle, sep, pos, tick)
   end
   local surface_index = vehicle.surface_index
   local idx = all[surface_index]
-  if not idx then
+  if not (idx and type(idx.tick) == "number") then
     idx = {tick = -1000}
     all[surface_index] = idx
   end
@@ -258,7 +258,7 @@ local function shared_index(vehicle, sep, pos, tick)
     if pos.x < idx.nx1 then idx.nx1 = pos.x elseif pos.x > idx.nx2 then idx.nx2 = pos.x end
     if pos.y < idx.ny1 then idx.ny1 = pos.y elseif pos.y > idx.ny2 then idx.ny2 = pos.y end
   end
-  if tick - idx.tick >= SCAN_INTERVAL then
+  if tick < idx.tick or tick - idx.tick >= SCAN_INTERVAL then
     local x1, y1 = idx.nx1 - INDEX_MARGIN, idx.ny1 - INDEX_MARGIN
     local x2, y2 = idx.nx2 + INDEX_MARGIN, idx.ny2 + INDEX_MARGIN
     local found = vehicle.surface.find_entities_filtered{area = {{x1, y1}, {x2, y2}}, type = "car"}

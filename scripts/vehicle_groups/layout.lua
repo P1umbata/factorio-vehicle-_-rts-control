@@ -1,7 +1,51 @@
 
 
 
+local settings_data = require("scripts.gui.vehicles.settings_data")
+
+local SHAPES = {
+  circle = require("scripts.vehicle_groups.shapes.circle"),
+}
+local SHAPE_ORDER = { "circle" }
+
 local Layout = {}
+
+
+
+
+
+
+
+
+
+
+function Layout.get_shape(shape_id)
+  if shape_id and SHAPES[shape_id] then
+    return SHAPES[shape_id]
+  end
+  return SHAPES.circle
+end
+
+
+
+
+
+
+
+function Layout.get_available_shapes()
+  local list = {}
+  for _, sid in ipairs(SHAPE_ORDER) do
+    local mod_shape = SHAPES[sid]
+    if mod_shape then
+      table.insert(list, {
+        id = mod_shape.id,
+        locale_key = mod_shape.locale_key,
+        tooltip_key = mod_shape.tooltip_key,
+      })
+    end
+  end
+  return list
+end
 
 
 
@@ -63,7 +107,7 @@ function Layout.calculate_group_metrics(selected_vehicles, target, options)
       local vsz = 3.0
       
       if AD_vehicle and AD_vehicle.master_get_vehicle_metrics then
-        local m = AD_vehicle.master_get_vehicle_metrics(v)
+        local m = AD_vehicle.master_get_vehicle_metrics(v, sv.state, options)
         vsz = m and m.size or vsz
       else
         
@@ -78,11 +122,60 @@ function Layout.calculate_group_metrics(selected_vehicles, target, options)
   end
 
   
-  local mult = (options and options.mult) or (settings.global["autodrive-formation-spacing-mult"] and settings.global["autodrive-formation-spacing-mult"].value) or 1.0
+  local player = (options and (options.player or options.player_index or options.p))
+              or (selected_vehicles[1] and selected_vehicles[1].state and (selected_vehicles[1].state.owner or selected_vehicles[1].state.player))
+  local has_opt_mult = options and options.mult ~= nil
+  local has_opt_pad = options and options.pad ~= nil
+  local mult = has_opt_mult and options.mult or nil
+  local pad = has_opt_pad and options.pad or nil
+
   
-  local pad = (options and options.pad) or (settings.global["autodrive-formation-spacing-padding"] and settings.global["autodrive-formation-spacing-padding"].value) or 2.0
+  local lead_shape = options and options.shape
+  local custom_tiles_max = 0
+  local has_group_veh = false
+  for i, sv in ipairs(sorted_vehicles) do
+    local v = sv.vehicle
+    if v and v.valid then
+      local mtype = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(v)
+      local eff = settings_data.get_effective_formation_settings(player, v.name, mtype)
+      if eff and eff.spacing_tiles ~= nil and not (has_opt_mult or has_opt_pad) then
+        local vsz = settings_data.get_vehicle_size(v, player)
+        local t_spc = settings_data.compute_spacing(vsz, eff)
+        if t_spc > custom_tiles_max then
+          custom_tiles_max = t_spc
+        end
+      else
+        has_group_veh = true
+        if not has_opt_mult and eff and eff.spacing_mult ~= nil then
+          if mult == nil or eff.spacing_mult > mult then
+            mult = eff.spacing_mult
+          end
+        end
+        if not has_opt_pad and eff and eff.spacing_padding ~= nil then
+          if pad == nil or eff.spacing_padding > pad then
+            pad = eff.spacing_padding
+          end
+        end
+      end
+      
+      if i == 1 and not lead_shape and eff and eff.shape then
+        lead_shape = eff.shape
+      end
+    end
+  end
+  if mult == nil then
+    mult = (AD and AD.settings_data and AD.settings_data.get_formation("spacing_mult", player)) or (mod.settings and mod.settings.formation_spacing_mult) or 1.0
+  end
+  if pad == nil then
+    pad = (AD and AD.settings_data and AD.settings_data.get_formation("spacing_padding", player)) or (mod.settings and mod.settings.formation_spacing_padding) or 2.0
+  end
+  if not (lead_shape and SHAPES[lead_shape]) then
+    lead_shape = (AD and AD.settings_data and AD.settings_data.get_formation("shape", player)) or "circle"
+  end
+  local shape_mod = Layout.get_shape(lead_shape)
   
-  local spacing = math.max(max_vehicle_size + 0.4, max_vehicle_size * (1.0 + mult) + pad)
+  local group_spacing = has_group_veh and settings_data.compute_spacing(max_vehicle_size, { spacing_mult = mult, spacing_padding = pad }) or 0
+  local spacing = math.max(max_vehicle_size + 0.4, group_spacing, custom_tiles_max)
 
   
   local start_center_x, start_center_y = 0.0, 0.0
@@ -102,6 +195,7 @@ function Layout.calculate_group_metrics(selected_vehicles, target, options)
   
   local unit_dir_x = (dir_len > 0.1) and (dir_x / dir_len) or 1.0
   local unit_dir_y = (dir_len > 0.1) and (dir_y / dir_len) or 0.0
+  local unit_dir = { x = unit_dir_x, y = unit_dir_y }
 
   
   return {
@@ -109,33 +203,22 @@ function Layout.calculate_group_metrics(selected_vehicles, target, options)
     spacing = spacing,
     max_vehicle_size = max_vehicle_size,
     start_center = { x = start_center_x, y = start_center_y },
-    unit_dir = { x = unit_dir_x, y = unit_dir_y }
+    unit_dir = unit_dir,
+    dir = unit_dir,
+    shape = shape_mod.id,
   }
 end
 
 
 
 
-
-
-
-
-
-
-function Layout.get_base_ring_count(n_vehicles)
-  
-  if n_vehicles <= 1 then return 0 end
-  
-  if n_vehicles <= 9 then return 1 end
-  
-  local rem = (n_vehicles >= 19) and (n_vehicles - 1) or n_vehicles
-  local r = 1
-  
-  while rem > 0 do
-    rem = rem - (r * 6)
-    if rem > 0 then r = r + 1 end
+function Layout.get_base_ring_count(n_vehicles, shape_id)
+  local shape = Layout.get_shape(shape_id)
+  if shape.get_base_ring_count then
+    return shape.get_base_ring_count(n_vehicles)
   end
-  return r
+  local bounds = shape.get_bounds and shape.get_bounds(n_vehicles, 4.0)
+  return (bounds and bounds.base_layer) or 1
 end
 
 
@@ -148,127 +231,62 @@ end
 
 
 
-function Layout.get_search_bounds(n_vehicles, spacing)
-  
-  local base_ring = Layout.get_base_ring_count(n_vehicles)
-  
-  local initial_rings = base_ring + 2
-  
-  local max_expansion = base_ring + 30
-  
-  local est_max = initial_rings + 2
-  
-  local search_radius = est_max * spacing + 15.0
+
+function Layout.get_search_bounds(n_vehicles, spacing, shape_id)
+  local shape = Layout.get_shape(shape_id)
+  return shape.get_bounds(n_vehicles, spacing)
+end
+
+
+
+
+function Layout.get_ring_radius(r, n_vehicles, spacing, base_ring, shape_id)
+  local shape = Layout.get_shape(shape_id)
+  if shape.get_ring_radius then
+    return shape.get_ring_radius(r, n_vehicles, spacing, base_ring)
+  end
+  return r * spacing
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+function Layout.generate_spots(target, spacing, n_vehicles, from_layer, to_layer, context, shape_id)
+  local shape = Layout.get_shape(shape_id)
+  return shape.generate_layer_range(target, spacing, n_vehicles, from_layer, to_layer, context)
+end
+
+
+
+
+function Layout.generate_ring_range(target, spacing, n_vehicles, from_ring, to_ring, shape_id, context)
+  return Layout.generate_spots(target, spacing, n_vehicles, from_ring, to_ring, context, shape_id)
+end
+
+
+
+
+function Layout.get_preview_slots(spacing, shape_id, dir)
+  local shape = Layout.get_shape(shape_id)
+  if shape.get_preview_slots then
+    return shape.get_preview_slots(spacing, dir)
+  end
   return {
-    base_ring = base_ring,
-    initial_rings = initial_rings,
-    max_expansion = max_expansion,
-    search_radius = search_radius
+    leader = { x = 0, y = 0 },
+    followers = Layout.generate_spots({ x = 0, y = 0 }, spacing, 10, 1, 2, { dir = dir, is_preview = true }, shape_id),
   }
-end
-
-
-
-
-
-
-
-
-
-
-
-
-
-function Layout.get_ring_radius(r, n_vehicles, spacing, base_ring)
-  local ring_step = 1.0
-  
-  if n_vehicles == 1 then
-    return r * ring_step
-  end
-  
-  if n_vehicles >= 2 and n_vehicles <= 9 then
-    local single_radius = spacing / (2 * math.sin(math.pi / n_vehicles))
-    return (r == 1) and single_radius or (single_radius + (r - 1) * ring_step)
-  end
-
-  
-  base_ring = base_ring or Layout.get_base_ring_count(n_vehicles)
-  local base_count = base_ring * 6
-  
-  local min_radius_for_base = (base_count * spacing) / (2 * math.pi)
-  local max_base_radius = math.max(base_ring * spacing, min_radius_for_base)
-  if r <= base_ring then
-    local count_on_ring = r * 6
-    local min_radius_for_count = (count_on_ring * spacing) / (2 * math.pi)
-    local base_ring_radius = r * spacing
-    return math.max(base_ring_radius, min_radius_for_count)
-  else
-    
-    return max_base_radius + (r - base_ring) * ring_step
-  end
-end
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-function Layout.generate_ring_range(target, spacing, n_vehicles, from_ring, to_ring)
-  local spots = {}
-  
-  if not (target and spacing and n_vehicles and n_vehicles >= 1) then
-    return spots
-  end
-
-  local base_ring = Layout.get_base_ring_count(n_vehicles)
-
-  
-  if from_ring == 0 then
-    if n_vehicles == 1 or n_vehicles >= 19 then
-      table.insert(spots, { x = target.x, y = target.y, ring = 0 })
-    end
-  end
-
-  
-  local start_r = math.max(1, from_ring)
-  for r = start_r, to_ring do
-    
-    if r == 1 and n_vehicles >= 2 and n_vehicles <= 9 then
-      local single_radius = Layout.get_ring_radius(1, n_vehicles, spacing, base_ring)
-      for i = 0, n_vehicles - 1 do
-        
-        local angle = (i / n_vehicles) * 2 * math.pi
-        table.insert(spots, {
-          x = target.x + math.cos(angle) * single_radius,
-          y = target.y + math.sin(angle) * single_radius,
-          ring = 1
-        })
-      end
-    else
-      
-      local count_on_ring = r * 6
-      local ring_radius = Layout.get_ring_radius(r, n_vehicles, spacing, base_ring)
-      for s_idx = 0, count_on_ring - 1 do
-        
-        local angle = (s_idx / count_on_ring) * 2 * math.pi
-        table.insert(spots, {
-          x = target.x + math.cos(angle) * ring_radius,
-          y = target.y + math.sin(angle) * ring_radius,
-          ring = r
-        })
-      end
-    end
-  end
-
-  return spots
 end
 
 return Layout

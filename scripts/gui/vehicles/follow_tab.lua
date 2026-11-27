@@ -69,7 +69,6 @@ return function(M)
         val = val,
         action = "switch_follow_fleet_filter",
         name = "AD_follow_filter_flat_row",
-        always_show_group_buttons = true,
         show_all_btn = false,
         is_global_tab = true,
         vehicles = vehicles,

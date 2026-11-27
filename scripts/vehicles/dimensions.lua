@@ -21,17 +21,16 @@ return function(common_vehicle)
     end
 
     
-    local setting_buf = (settings and settings.global and settings.global["autodrive-obstacle-clearance-buffer"] and settings.global["autodrive-obstacle-clearance-buffer"].value) or 2.0
-    if setting_buf ~= last_cached_setting_buf then
-      prototype_metrics_cache = {}
-      last_cached_setting_buf = setting_buf
-    end
+    local setting_buf = (mod and mod.settings and mod.settings.obstacle_clearance_buffer)
+                     or (settings and settings.global and settings.global["autodrive-obstacle-clearance-buffer"] and settings.global["autodrive-obstacle-clearance-buffer"].value)
+                     or 2.0
 
     local is_proto_obj = (type(ent) == "table" and ent.object_name == "LuaEntityPrototype")
     local pname = (type(vehicle_or_state) == "string" and vehicle_or_state)
                or (ent and ent.valid and ent.name)
                or "fallback"
-    local cached = prototype_metrics_cache[pname]
+    local cache_key = pname .. "_" .. tostring(setting_buf)
+    local cached = prototype_metrics_cache[cache_key]
 
     if not cached then
       local proto = (is_proto_obj and ent)
@@ -85,7 +84,7 @@ return function(common_vehicle)
       local rot_factor = math.min(1.0, rot_speed / 0.025)
 
       local base_friction = 1.0
-      if ent and ent.valid and ent.type == "car" then
+      if ent and ent.valid and ent.object_name == "LuaEntity" and ent.type == "car" then
         local f_mod = ent.friction_modifier
         if f_mod and f_mod > 0 and f_mod < 40.0 then
           base_friction = f_mod
@@ -144,7 +143,10 @@ return function(common_vehicle)
         collision_mask= v_mask,
         mask_layers   = mask_layers,
       }
-      prototype_metrics_cache[pname] = cached
+      prototype_metrics_cache[cache_key] = cached
+      if not prototype_metrics_cache[pname] then
+        prototype_metrics_cache[pname] = cached
+      end
     end
 
     
@@ -191,16 +193,6 @@ return function(common_vehicle)
   
   
   common_vehicle.master_get_prototype_data = function(vehicle_or_state, state)
-    local ent = vehicle_or_state
-    if type(vehicle_or_state) == "table" and not vehicle_or_state.object_name and vehicle_or_state.entity then
-      ent = vehicle_or_state.entity
-      state = state or vehicle_or_state
-    end
-    local pname = (type(vehicle_or_state) == "string" and vehicle_or_state)
-               or (ent and ent.valid and ent.name)
-               or "fallback"
-    local cached = prototype_metrics_cache[pname]
-    if cached then return cached end
     return common_vehicle.master_get_vehicle_metrics(vehicle_or_state, state)
   end
 

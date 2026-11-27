@@ -46,8 +46,24 @@ return function(common_events)
   
   
   
+  common_events.on_pre_player_left_game = function(event)
+    AD.entered_event(event)
+    local player = AD.ascertain_player(event.player_index)
+    if AD_gui_vehicles and AD_gui_vehicles.formation_preview and AD_gui_vehicles.formation_preview.hide_preview_frame then
+      AD_gui_vehicles.formation_preview.hide_preview_frame(player)
+    end
+    AD.entered_event(event, "leave")
+  end
+
+  
+  
+  
   common_events.on_pre_player_removed = function(event)
     AD.entered_event(event)
+    local player = AD.ascertain_player(event.player_index)
+    if AD_gui_vehicles and AD_gui_vehicles.formation_preview and AD_gui_vehicles.formation_preview.hide_preview_frame then
+      AD_gui_vehicles.formation_preview.hide_preview_frame(player)
+    end
     AD_player.remove_player(event.player_index)
     AD.entered_event(event, "leave")
   end

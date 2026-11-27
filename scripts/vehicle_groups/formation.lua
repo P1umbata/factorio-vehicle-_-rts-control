@@ -70,9 +70,12 @@ return function(common_player)
   
   local function create_formation_task(params)
     
-    local bounds = params.bounds or Layout.get_search_bounds(params.n_vehicles, params.metrics.spacing)
+    local shape_id = params.metrics.shape
+    local shape_ctx = { dir = params.metrics.unit_dir }
+    local bounds = params.bounds or Layout.get_search_bounds(params.n_vehicles, params.metrics.spacing, shape_id)
+    local init_layers = bounds.initial_layers or bounds.initial_rings
     
-    local raw_spots = Layout.generate_ring_range(params.target, params.metrics.spacing, params.n_vehicles, 0, bounds.initial_rings)
+    local raw_spots = Layout.generate_spots(params.target, params.metrics.spacing, params.n_vehicles, 0, init_layers, shape_ctx, shape_id)
     return {
       id = params.id,
       convoy_id = params.convoy_id,
@@ -94,7 +97,7 @@ return function(common_player)
       pool_target_count = params.n_vehicles + 18, 
       raw_spots = raw_spots, 
       spot_index = 1, 
-      cur_ring = bounds.initial_rings, 
+      cur_ring = init_layers, 
       max_expansion_rings = bounds.max_expansion, 
       chunk_exists = params.chunk_exists,
       chunk_pos = params.chunk_pos,
@@ -123,7 +126,8 @@ return function(common_player)
     if not (selected_vehicles and #selected_vehicles > 0 and target and surface) then return {} end
 
     
-    local metrics = Layout.calculate_group_metrics(selected_vehicles, target)
+    local p_owner = selected_vehicles[1] and selected_vehicles[1].state and (selected_vehicles[1].state.owner or selected_vehicles[1].state.player)
+    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = p_owner })
     if not metrics then return {} end
 
     local sorted_vehicles = metrics.sorted_vehicles
@@ -149,7 +153,10 @@ return function(common_player)
     local pool_target_count = n_vehicles + 18
 
     
-    local bounds = Layout.get_search_bounds(n_vehicles, metrics.spacing)
+    local shape_id = metrics.shape
+    local shape_ctx = { dir = metrics.unit_dir }
+    local bounds = Layout.get_search_bounds(n_vehicles, metrics.spacing, shape_id)
+    local init_layers = bounds.initial_layers or bounds.initial_rings
     local spatial_cache = Validator.build_spatial_cache(surface, target, bounds.search_radius, ref_vehicle, selected_ids, movement_type)
 
     
@@ -183,13 +190,13 @@ return function(common_player)
     end
 
     
-    local raw_spots = Layout.generate_ring_range(target, metrics.spacing, n_vehicles, 0, bounds.initial_rings)
+    local raw_spots = Layout.generate_spots(target, metrics.spacing, n_vehicles, 0, init_layers, shape_ctx, shape_id)
     for _, pt in ipairs(raw_spots or {}) do
       if try_add_point(pt) then break end
     end
 
     
-    local cur_ring = bounds.initial_rings
+    local cur_ring = init_layers
     while #final_candidates < n_vehicles and cur_ring < bounds.max_expansion do
       cur_ring = cur_ring + 1
       
@@ -197,7 +204,7 @@ return function(common_player)
         local new_radius = cur_ring * metrics.spacing + 25.0
         spatial_cache = Validator.build_spatial_cache(surface, target, new_radius, ref_vehicle, selected_ids, movement_type) or spatial_cache
       end
-      local extra_spots = Layout.generate_ring_range(target, metrics.spacing, n_vehicles, cur_ring, cur_ring)
+      local extra_spots = Layout.generate_spots(target, metrics.spacing, n_vehicles, cur_ring, cur_ring, shape_ctx, shape_id)
       for _, pt in ipairs(extra_spots or {}) do
         if try_add_point(pt) then break end
       end
@@ -428,7 +435,8 @@ return function(common_player)
                   task.spatial_cache = Validator.build_spatial_cache(task.surface, task.target, new_radius, ref_v, task.selected_ids, task.movement_type) or task.spatial_cache
                 end
               end
-              task.raw_spots = Layout.generate_ring_range(task.target, task.metrics.spacing, n_vehicles, task.cur_ring, task.cur_ring)
+              local shape_ctx = { dir = task.metrics and task.metrics.unit_dir }
+              task.raw_spots = Layout.generate_spots(task.target, task.metrics.spacing, n_vehicles, task.cur_ring, task.cur_ring, shape_ctx, task.metrics and task.metrics.shape)
               raw_spots = task.raw_spots
               task.spot_index = 1
             else
@@ -520,7 +528,7 @@ return function(common_player)
     local cdata = mod.active_convoys and mod.active_convoys[convoy_id]
     
     if cdata and cdata.is_patrol then return end
-    local metrics = Layout.calculate_group_metrics(selected_vehicles, target)
+    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p })
     if not metrics then return end
 
     local sorted_vehicles = metrics.sorted_vehicles
@@ -577,7 +585,7 @@ return function(common_player)
     target = adjust_target_for_water(surface, target, first_veh, mtype)
 
     
-    local metrics = Layout.calculate_group_metrics(selected_vehicles, target)
+    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p })
     if not metrics then return end
 
     local sorted_vehicles = metrics.sorted_vehicles

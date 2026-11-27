@@ -4,10 +4,26 @@ return function(common_events)
   
   
   
+  common_events.on_force_created = function(event)
+    AD.entered_event(event)
+
+    if AD.hide_formation_preview_surface then
+      AD.hide_formation_preview_surface(nil, event.force)
+    end
+
+    AD.entered_event(event, "leave")
+  end
+
+  
+  
+  
   common_events.on_force_reset = function(event)
     AD.entered_event(event)
 
     local force = event.force
+    if AD.hide_formation_preview_surface then
+      AD.hide_formation_preview_surface(nil, force)
+    end
     local f_data = mod.force_data[force.name]
 
     AD.writeDebugNewBlock("Do we have force data?")

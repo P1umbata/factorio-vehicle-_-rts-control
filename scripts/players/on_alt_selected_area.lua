@@ -721,15 +721,22 @@ return function(common_player)
         end
       end
 
-      local convoy_min_vehicles = settings.global["autodrive-convoy-min-vehicles"] and settings.global["autodrive-convoy-min-vehicles"].value or 2
+      local get_cv = function(key, fallback)
+        if AD and AD.settings_data then
+          return AD.settings_data.get_convoy(key, player, fallback)
+        end
+        return fallback
+      end
+
+      local convoy_min_vehicles = get_cv("min_vehicles", 2)
 
       
       if is_queued then
         for _, fam_name in ipairs(ordered_families) do
           local fam_vehicles = family_groups[fam_name]
           if #fam_vehicles > 0 then
-            local allow_spiders = settings.global["autodrive-convoy-enable-spidertrons"] and settings.global["autodrive-convoy-enable-spidertrons"].value
-            local allow_aircraft = settings.global["autodrive-convoy-enable-aircraft"] and settings.global["autodrive-convoy-enable-aircraft"].value
+            local allow_spiders = get_cv("enable_spidertrons", false)
+            local allow_aircraft = get_cv("enable_aircraft", false)
             local is_convoy_eligible = not ((fam_name == "spider" and not allow_spiders) or (fam_name == "flying" and not allow_aircraft))
             local active_convoy_id = nil
             if is_convoy_eligible then
@@ -918,8 +925,8 @@ return function(common_player)
         local fam_vehicles = family_groups[fam_name]
         if #fam_vehicles > 0 then
           local use_convoy = false
-          local allow_spiders = settings.global["autodrive-convoy-enable-spidertrons"] and settings.global["autodrive-convoy-enable-spidertrons"].value
-          local allow_aircraft = settings.global["autodrive-convoy-enable-aircraft"] and settings.global["autodrive-convoy-enable-aircraft"].value
+          local allow_spiders = get_cv("enable_spidertrons", false)
+          local allow_aircraft = get_cv("enable_aircraft", false)
           local is_convoy_eligible = not ((fam_name == "spider" and not allow_spiders) or (fam_name == "flying" and not allow_aircraft))
 
           if is_convoy_eligible and #fam_vehicles >= convoy_min_vehicles then
@@ -930,7 +937,7 @@ return function(common_player)
             end
             cx = cx / #fam_vehicles
             local d = math.sqrt((target.x - cx)^2 + (target.y - cy)^2)
-            local convoy_min_dist = (is_shift or is_loop or is_queued) and 0 or (settings.global["autodrive-convoy-distance"] and settings.global["autodrive-convoy-distance"].value or 100)
+            local convoy_min_dist = (is_shift or is_loop or is_queued) and 0 or get_cv("distance", 100)
 
             if d > convoy_min_dist and AD_driving and AD_driving.convoy and AD_driving.convoy.init_convoy then
               local convoy_started = AD_driving.convoy.init_convoy(

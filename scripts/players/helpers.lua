@@ -1,4 +1,6 @@
 return function(common_player)
+  local settings_data = require("scripts.gui.vehicles.settings_data")
+
   
   common_player.nag = function(player)
     AD.entered_function({player})
@@ -139,6 +141,7 @@ return function(common_player)
     local f_data = mod.force_data and mod.force_data[force.name]
 
     common_player.get_user_settings(player)
+    settings_data.migrate_player_settings(player)
     common_player.nag(player)
     AD_gui.initialize_guis(player)
 

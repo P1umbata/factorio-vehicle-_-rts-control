@@ -2,12 +2,14 @@ return function(common_vehicle)
   
   
   
-  local function is_recolor_enabled()
-    if AD and AD.is_vehicle_recolor_enabled then
-      return AD.is_vehicle_recolor_enabled()
+  local function is_recolor_enabled(player)
+    if AD and AD.settings_data then
+      return AD.settings_data.get_visual("vehicle_recolor", player, false) == true
     end
-    local s = settings and settings.global and settings.global["autodrive-vehicle-recolor"]
-    return s and s.value == true
+    if AD and AD.is_vehicle_recolor_enabled then
+      return AD.is_vehicle_recolor_enabled(player)
+    end
+    return false
   end
   common_vehicle.is_recolor_enabled = is_recolor_enabled
 

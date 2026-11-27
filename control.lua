@@ -79,6 +79,7 @@ AD_sensors                            = require(root..'scripts.sensors')
 
 
 
+AD_settings_data                      = require(root..'scripts.gui.vehicles.settings_data')
 AD_gui                                = require(root..'scripts.gui')
 
 
@@ -187,6 +188,7 @@ AD_event_lists = {
   },
 
   force_events = {
+    "on_force_created",
     "on_forces_merging",
     "on_forces_merged",
     "on_force_reset",
@@ -229,6 +231,7 @@ AD_event_lists = {
     
     "on_gui_opened",
     "on_gui_closed",
+    "on_gui_location_changed",
   },
 
   selectiontool_events = {

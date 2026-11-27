@@ -185,4 +185,58 @@ end
 
 
 
+
+local default_v_size = 3.0
+local default_scale = (default_v_size * 32) / 64
+
+local preview_slot = {
+  type = "simple-entity",
+  name = "autodrive-formation-preview-slot",
+  icon = AUTODRIVE_ICONPATH .. "preview-slot.png",
+  icon_size = 64,
+  flags = {
+    "not-on-map",
+    "placeable-off-grid",
+    "not-repairable",
+    "not-blueprintable",
+    "not-deconstructable",
+  },
+  collision_mask = {layers = {}},
+  selectable_in_game = false,
+  picture = {
+    filename = AUTODRIVE_ICONPATH .. "preview-slot.png",
+    priority = "extra-high-no-scale",
+    width = 64,
+    height = 64,
+    scale = default_scale,
+  },
+}
+
+local preview_leader = {
+  type = "simple-entity",
+  name = "autodrive-formation-preview-leader",
+  icon = AUTODRIVE_ICONPATH .. "preview-leader.png",
+  icon_size = 64,
+  flags = {
+    "not-on-map",
+    "placeable-off-grid",
+    "not-repairable",
+    "not-blueprintable",
+    "not-deconstructable",
+  },
+  collision_mask = {layers = {}},
+  selectable_in_game = false,
+  picture = {
+    filename = AUTODRIVE_ICONPATH .. "preview-leader.png",
+    priority = "extra-high-no-scale",
+    width = 64,
+    height = 64,
+    scale = default_scale,
+  },
+}
+
+data:extend({preview_slot, preview_leader})
+
+
+
 AD.entered_file("leave")

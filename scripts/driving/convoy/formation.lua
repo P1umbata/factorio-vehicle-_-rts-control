@@ -37,24 +37,21 @@ return function(convoy)
   
   
   
-  convoy.calculate_destination_slots = function(selected_vehicles, target, metrics)
+  convoy.calculate_destination_slots = function(selected_vehicles, target, metrics, options)
     local n = #selected_vehicles
     local destination_slots = {}
     
-    metrics = metrics or (Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target))
-    if metrics and Layout.generate_ring_range then
-      if n <= 9 then
-        
-        local raw_spots = Layout.generate_ring_range(target, metrics.spacing, n, 1, 1)
-        for _, s in ipairs(raw_spots) do
-          table.insert(destination_slots, { x = s.x, y = s.y, ring = s.ring or 1 })
-        end
-      else
-        
-        local base_ring = Layout.get_base_ring_count and Layout.get_base_ring_count(n) or 2
-        local raw_spots = Layout.generate_ring_range(target, metrics.spacing, n, 0, base_ring)
-        local min_d_sq = (metrics.spacing - 1.0) ^ 2
-        for _, spot in ipairs(raw_spots) do
+    metrics = metrics or (Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target, options))
+    if metrics and Layout.generate_spots then
+      local shape_id = metrics.shape
+      local shape_ctx = { dir = metrics.unit_dir }
+      local bounds = Layout.get_search_bounds and Layout.get_search_bounds(n, metrics.spacing, shape_id)
+      local base_layer = (bounds and (bounds.base_layer or bounds.base_ring)) or 1
+      local raw_spots = Layout.generate_spots(target, metrics.spacing, n, 0, base_layer, shape_ctx, shape_id)
+      local min_d_sq = (metrics.spacing - 1.0) ^ 2
+
+      local function append_filtered(spot_list, fallback_layer)
+        for _, spot in ipairs(spot_list or {}) do
           local is_ok = true
           for _, chosen in ipairs(destination_slots) do
             local dx = spot.x - chosen.x
@@ -65,28 +62,16 @@ return function(convoy)
             end
           end
           if is_ok then
-            table.insert(destination_slots, { x = spot.x, y = spot.y, ring = spot.ring or 0 })
+            table.insert(destination_slots, { x = spot.x, y = spot.y, ring = spot.ring or spot.layer or fallback_layer })
             if #destination_slots >= n then break end
           end
         end
-        if #destination_slots < n then
-          local extra_spots = Layout.generate_ring_range(target, metrics.spacing, n, base_ring + 1, base_ring + 2)
-          for _, spot in ipairs(extra_spots) do
-            local is_ok = true
-            for _, chosen in ipairs(destination_slots) do
-              local dx = spot.x - chosen.x
-              local dy = spot.y - chosen.y
-              if (dx * dx + dy * dy) < min_d_sq then
-                is_ok = false
-                break
-              end
-            end
-            if is_ok then
-              table.insert(destination_slots, { x = spot.x, y = spot.y, ring = spot.ring or (base_ring + 1) })
-              if #destination_slots >= n then break end
-            end
-          end
-        end
+      end
+
+      append_filtered(raw_spots, 0)
+      if #destination_slots < n then
+        local extra_spots = Layout.generate_spots(target, metrics.spacing, n, base_layer + 1, base_layer + 2, shape_ctx, shape_id)
+        append_filtered(extra_spots, base_layer + 1)
       end
 
       
@@ -294,15 +279,21 @@ return function(convoy)
   end
 
   convoy.init_convoy = function(selected_vehicles, target, event, p, player, chunk_exists, chunk_pos, s, x, y, force_convoy, skip_formation_preview)
-    local min_vehicles = settings.global["autodrive-convoy-min-vehicles"] and settings.global["autodrive-convoy-min-vehicles"].value or 2
+    local get_cv = function(key, fallback)
+      if AD and AD.settings_data then
+        return AD.settings_data.get_convoy(key, player, fallback)
+      end
+      return fallback
+    end
+    local min_vehicles = get_cv("min_vehicles", 2)
     if not (selected_vehicles and #selected_vehicles >= min_vehicles and target) then return false end
 
     local surface = event.surface
     local first_veh = selected_vehicles[1] and selected_vehicles[1].vehicle
     local first_mtype = first_veh and AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(first_veh) or "ground"
     local is_spider = (first_veh and first_veh.valid and first_veh.type == "spider-vehicle") or (selected_vehicles[1] and selected_vehicles[1].state and selected_vehicles[1].state.is_spider)
-    local allow_spiders = settings.global["autodrive-convoy-enable-spidertrons"] and settings.global["autodrive-convoy-enable-spidertrons"].value
-    local allow_aircraft = settings.global["autodrive-convoy-enable-aircraft"] and settings.global["autodrive-convoy-enable-aircraft"].value
+    local allow_spiders = get_cv("enable_spidertrons", false)
+    local allow_aircraft = get_cv("enable_aircraft", false)
     if (is_spider or first_mtype == "spider") and not allow_spiders then
       return false
     end
@@ -331,7 +322,7 @@ return function(convoy)
     local dy = target.y - group_center.y
     local total_dist = math.sqrt(dx * dx + dy * dy)
     local is_queued = (event and (event.is_shift or event.is_loop or event.is_ctrl or event.shift or event.control))
-    local convoy_min_dist = (is_queued or force_convoy) and 0 or (settings.global["autodrive-convoy-distance"] and settings.global["autodrive-convoy-distance"].value or 100)
+    local convoy_min_dist = (is_queued or force_convoy) and 0 or get_cv("distance", 100)
     if total_dist <= convoy_min_dist or total_dist < 1.0 then
       return false
     end
@@ -353,7 +344,7 @@ return function(convoy)
     local is_loop = (event and (event.is_loop or event.is_ctrl or event.control)) and true or false
     local is_shift = (event and (event.is_shift or event.shift)) and true or false
 
-    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target)
+    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p })
 
     
     

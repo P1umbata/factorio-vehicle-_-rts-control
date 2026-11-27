@@ -104,12 +104,16 @@ local function get_vehicle_thought_state(state, vehicle)
 end
 
 
-local function get_visual_setting(key, fallback)
+local function get_visual_setting(key, fallback, player)
+  if AD and AD.settings_data then
+    local clean_key = key:gsub("^autodrive%-visual%-show%-", "show_")
+                         :gsub("^autodrive%-visual%-", "")
+                         :gsub("^visual_show_", "show_")
+                         :gsub("^visual_", "")
+    return AD.settings_data.get_visual(clean_key, player, fallback)
+  end
   if mod and mod.settings and mod.settings[key] ~= nil then
     return mod.settings[key]
-  end
-  if settings and settings.global and settings.global[key] then
-    return settings.global[key].value
   end
   return fallback
 end
@@ -333,8 +337,8 @@ thought_sensor.tick_thought = function(vehicle, state)
   if not (vehicle and vehicle.valid) then return end
 
   
-  local show_status_frame = (get_visual_setting("visual_show_status_ring", false) == true or
-                             get_visual_setting("autodrive-visual-show-status-ring", false) == true)
+  local player = state and (state.owner or state.player or state.player_index)
+  local show_status_frame = (get_visual_setting("show_status_ring", false, player) == true)
   if not show_status_frame then
     destroy_thought_renderings(state)
     return
@@ -438,12 +442,10 @@ thought_sensor.draw_rescue_scanner = function(vehicle, state, rings, angle_offse
   thought_sensor.clear_scanner_debug(state)
 
   
-  local show_safe = (get_visual_setting("visual_show_scanner_safe", false) == true or
-                     get_visual_setting("autodrive-visual-show-scanner-safe", false) == true)
-  local show_blocked = (get_visual_setting("visual_show_scanner_blocked", false) == true or
-                        get_visual_setting("autodrive-visual-show-scanner-blocked", false) == true)
-  local show_target = (get_visual_setting("visual_show_scanner_target", false) == true or
-                       get_visual_setting("autodrive-visual-show-scanner-target", false) == true)
+  local player = state and (state.owner or state.player or state.player_index)
+  local show_safe = (get_visual_setting("show_scanner_safe", false, player) == true)
+  local show_blocked = (get_visual_setting("show_scanner_blocked", false, player) == true)
+  local show_target = (get_visual_setting("show_scanner_target", false, player) == true)
 
   if not (show_safe or show_blocked or show_target) then
     return
@@ -560,12 +562,10 @@ thought_sensor.draw_radial_scanner = function(vehicle, state, center_pos, candid
 
   thought_sensor.clear_scanner_debug(state)
 
-  local show_safe = (get_visual_setting("visual_show_scanner_safe", false) == true or
-                     get_visual_setting("autodrive-visual-show-scanner-safe", false) == true)
-  local show_blocked = (get_visual_setting("visual_show_scanner_blocked", false) == true or
-                        get_visual_setting("autodrive-visual-show-scanner-blocked", false) == true)
-  local show_target = (get_visual_setting("visual_show_scanner_target", false) == true or
-                       get_visual_setting("autodrive-visual-show-scanner-target", false) == true)
+  local player = state and (state.owner or state.player or state.player_index)
+  local show_safe = (get_visual_setting("show_scanner_safe", false, player) == true)
+  local show_blocked = (get_visual_setting("show_scanner_blocked", false, player) == true)
+  local show_target = (get_visual_setting("show_scanner_target", false, player) == true)
 
   
   if not (show_safe or show_blocked or show_target) then

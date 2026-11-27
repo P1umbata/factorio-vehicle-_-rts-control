@@ -134,6 +134,9 @@ return function(M)
       gui.destroy()
       AD.writeDebug("Removed vehicle list GUI of %s!", {AD.argprint(player)})
     end
+    if M.formation_preview and M.formation_preview.hide_preview_frame then
+      M.formation_preview.hide_preview_frame(player)
+    end
 
     local buttons = mod_gui.get_button_flow(player)
     local button = buttons[gui_names.buttons.toggle_gui]
@@ -212,6 +215,9 @@ return function(M)
         M.follow_tab.exit_config_mode(player)
       elseif M.follow_tab and M.follow_tab.clear_preview then
         M.follow_tab.clear_preview(player)
+      end
+      if M.formation_preview and M.formation_preview.hide_preview_frame then
+        M.formation_preview.hide_preview_frame(player)
       end
       if player.opened == gui then
         player.opened = nil
@@ -303,6 +309,9 @@ return function(M)
     elseif M.follow_tab and M.follow_tab.clear_preview then
       M.follow_tab.clear_preview(player)
     end
+    if M.formation_preview and M.formation_preview.hide_preview_frame then
+      M.formation_preview.hide_preview_frame(player)
+    end
 
     AD.entered_function("leave")
   end
@@ -339,6 +348,9 @@ return function(M)
           AD.writeDebug("Hiding main GUI of %s!", {AD.argprint(player)})
           gui.visible = false
 
+          if M.formation_preview and M.formation_preview.hide_preview_frame then
+            M.formation_preview.hide_preview_frame(player)
+          end
           if p_data then
             p_data.show_main_gui = true
           end
@@ -385,6 +397,9 @@ return function(M)
 
           gui.visible = true
           p_data.show_main_gui = nil
+          if M.formation_preview and M.formation_preview.show_preview_frame then
+            M.formation_preview.show_preview_frame(player)
+          end
         end
       end
     end

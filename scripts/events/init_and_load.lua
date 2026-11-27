@@ -364,6 +364,7 @@ return function(common_events)
 
     mod = storage
 
+    mod.sep_index = nil
     mod.base_friction = mod.base_friction or {}
     for k in pairs(mod.base_friction) do
       if type(k) == "number" then
@@ -503,6 +504,14 @@ return function(common_events)
       for e, e_name in pairs(AD_event_lists.custom_events_other_mods) do
         script.on_event(e_name, common_events[e_name])
       end
+    end
+
+    if AD.hide_formation_preview_surface then
+      AD.hide_formation_preview_surface()
+    end
+
+    if AD.clear_formation_preview_entities then
+      AD.clear_formation_preview_entities()
     end
 
     if not event then

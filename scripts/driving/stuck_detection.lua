@@ -8,12 +8,12 @@ return function(driving)
   
   
 
-  local function is_stuck_gauge_enabled()
+  local function is_stuck_gauge_enabled(player)
+    if AD and AD.settings_data then
+      return AD.settings_data.get_visual("show_stuck_arcs", player, false)
+    end
     if mod and mod.settings and mod.settings.visual_show_stuck_arcs ~= nil then
       return mod.settings.visual_show_stuck_arcs
-    end
-    if settings and settings.global and settings.global["autodrive-visual-show-stuck-arcs"] then
-      return settings.global["autodrive-visual-show-stuck-arcs"].value
     end
     return false
   end
@@ -62,7 +62,7 @@ return function(driving)
     if is_flying_or_spider(vehicle, state) then
       return
     end
-    if not is_stuck_gauge_enabled() then
+    if not is_stuck_gauge_enabled(state and (state.owner or state.player or state.player_index)) then
       return
     end
     if not (vehicle and vehicle.valid and state and state.goal and not state.arrived) then

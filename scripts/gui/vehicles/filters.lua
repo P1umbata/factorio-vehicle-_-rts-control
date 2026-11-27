@@ -35,7 +35,6 @@ return function(M)
         action = "switch_fleet_filter",
         is_global_tab = true,
         show_all_btn = true,
-        always_show_group_buttons = true,
         vehicles = vehicles,
         on_reset_fallback = function(new_mode, new_val)
           if p_data then

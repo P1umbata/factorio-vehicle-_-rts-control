@@ -12,6 +12,55 @@ common.shortname = "AD"
 common.EMPTY_TAB = {}
 common.is_debug = false
 common.MAX_ESCORT_VEHICLES = 20
+common.formation_preview_surface_name = "autodrive_formation_preview"
+
+
+common.hide_formation_preview_surface = function(surf, target_force)
+  if not (game and game.surfaces) then return end
+  surf = surf or game.surfaces[common.formation_preview_surface_name]
+  if not (surf and surf.valid) then return end
+
+  local function hide_for_force(force)
+    if force and force.valid and force.set_surface_hidden then
+      if not (force.get_surface_hidden and force.get_surface_hidden(surf)) then
+        force.set_surface_hidden(surf, true)
+      end
+    end
+  end
+
+  if target_force then
+    hide_for_force(target_force)
+  elseif game.forces then
+    for _, force in pairs(game.forces) do
+      hide_for_force(force)
+    end
+  end
+end
+
+
+common.clear_formation_preview_entities = function(surf)
+  if mod and mod.formation_preview_markers then
+    for _, ent in pairs(mod.formation_preview_markers) do
+      if ent and ent.valid then
+        ent.destroy({ raise_destroy = false })
+      end
+    end
+    mod.formation_preview_markers = {}
+  elseif mod then
+    mod.formation_preview_markers = {}
+  end
+
+  if game and game.surfaces then
+    surf = surf or game.surfaces[common.formation_preview_surface_name]
+    if surf and surf.valid then
+      for _, ent in ipairs(surf.find_entities()) do
+        if ent and ent.valid then
+          ent.destroy({ raise_destroy = false })
+        end
+      end
+    end
+  end
+end
 
 
 AD = common
@@ -85,6 +134,16 @@ common.get_startup_setting = function(name)
 end
 common.get_global_setting = function(name)
   return name and settings and settings.global and settings.global[name] and settings.global[name].value
+end
+
+common.get_gui_setting = function(player, section, key)
+  if player and player.valid and mod and mod.player_data and mod.player_data[player.index] then
+    local gs = mod.player_data[player.index].gui_settings
+    if gs and gs[section] and gs[section][key] ~= nil then
+      return gs[section][key]
+    end
+  end
+  return nil
 end
 
 
@@ -200,12 +259,12 @@ common.compare_colors = function(c1, c2)
      and math.abs((c1.a or 1) - (c2.a or 1)) < eps
 end
 
-common.is_vehicle_recolor_enabled = function()
+common.is_vehicle_recolor_enabled = function(player)
+  if AD and AD.settings_data then
+    return AD.settings_data.get_visual("vehicle_recolor", player, false) == true
+  end
   if mod and mod.settings and mod.settings.vehicle_recolor ~= nil then
     return mod.settings.vehicle_recolor == true
-  end
-  if settings and settings.global and settings.global["autodrive-vehicle-recolor"] then
-    return settings.global["autodrive-vehicle-recolor"].value == true
   end
   return false
 end
@@ -526,6 +585,21 @@ if script then
     s_name = "autodrive-convoy-max-speed"
     gs.convoy_max_speed = common.get_setting_value(s[s_name]) or 100
     gs.convoy_max_speed_tiles = gs.convoy_max_speed / 216.0
+
+    s_name = "autodrive-convoy-distance"
+    gs.convoy_distance = common.get_setting_value(s[s_name]) or 100
+
+    s_name = "autodrive-convoy-min-vehicles"
+    gs.convoy_min_vehicles = common.get_setting_value(s[s_name]) or 2
+
+    s_name = "autodrive-convoy-enable-spidertrons"
+    gs.convoy_enable_spidertrons = (common.get_setting_value(s[s_name]) == true)
+
+    s_name = "autodrive-convoy-enable-aircraft"
+    gs.convoy_enable_aircraft = (common.get_setting_value(s[s_name]) == true)
+
+    s_name = "autodrive-obstacle-clearance-buffer"
+    gs.obstacle_clearance_buffer = common.get_setting_value(s[s_name]) or 2.0
 
 
     

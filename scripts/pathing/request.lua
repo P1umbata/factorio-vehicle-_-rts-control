@@ -23,7 +23,9 @@ return function(common_path)
       math.abs(c_box.right_bottom.y - c_box.left_top.y)
     )
 
-    local setting_buf = (settings and settings.global and settings.global["autodrive-obstacle-clearance-buffer"] and settings.global["autodrive-obstacle-clearance-buffer"].value)
+    local setting_buf = (mod and mod.settings and mod.settings.obstacle_clearance_buffer)
+                     or (settings and settings.global and settings.global["autodrive-obstacle-clearance-buffer"] and settings.global["autodrive-obstacle-clearance-buffer"].value)
+                     or 2.0
     local base_buf = setting_buf or 2.0
     local dynamic_margin = (state and state.reduced_margin) or base_buf
     local half_extent = (v_size * 0.5) + dynamic_margin

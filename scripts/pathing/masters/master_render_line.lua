@@ -13,30 +13,32 @@ return function(common_path)
   
   
   
-  common_path.master_get_path_line_style = function(is_patrol)
-    local gs = mod.settings or {}
-    local line_width = gs.path_line_width or (settings.global["autodrive-path-line-thickness"] and settings.global["autodrive-path-line-thickness"].value) or 2.0
+  common_path.master_get_path_line_style = function(is_patrol, player)
+    local get_vis = function(key, fallback)
+      if AD and AD.settings_data then
+        return AD.settings_data.get_visual(key, player, fallback)
+      end
+      local gs = mod.settings or {}
+      if gs[key] ~= nil then return gs[key] end
+      return fallback
+    end
+
+    local line_width = (mod.settings and mod.settings.path_line_width)
+      or (settings and settings.global and settings.global["autodrive-path-line-thickness"] and settings.global["autodrive-path-line-thickness"].value)
+      or 2.0
 
     local line_color
     if is_patrol then
-      local show_patrol = false
-      if settings.global and settings.global["autodrive-patrol-path-show"] then
-        show_patrol = (settings.global["autodrive-patrol-path-show"].value == true)
-      elseif gs.patrol_path_show ~= nil then
-        show_patrol = (gs.patrol_path_show == true)
-      end
+      local show_patrol = get_vis("patrol_path_show", true)
       if not show_patrol then return nil end
-      line_color = gs.patrol_path_color or (settings.global["autodrive-patrol-path-color"] and settings.global["autodrive-patrol-path-color"].value) or {r = 0.75, g = 0.25, b = 0.95}
+      local gs = mod.settings or {}
+      line_color = gs.patrol_path_color or {r = 0.75, g = 0.25, b = 0.95}
       line_color = {r = line_color.r, g = line_color.g, b = line_color.b, a = line_color.a or 0.50}
     else
-      local show_path = false
-      if settings.global and settings.global["autodrive-path-show"] then
-        show_path = (settings.global["autodrive-path-show"].value == true)
-      elseif gs.path_show ~= nil then
-        show_path = (gs.path_show == true)
-      end
+      local show_path = get_vis("path_show", true)
       if not show_path then return nil end
-      line_color = gs.path_line_color or (settings.global["autodrive-path-color"] and settings.global["autodrive-path-color"].value) or {r = 0.15, g = 0.75, b = 0.30}
+      local gs = mod.settings or {}
+      line_color = gs.path_line_color or {r = 0.15, g = 0.75, b = 0.30}
       line_color = {r = line_color.r, g = line_color.g, b = line_color.b, a = line_color.a or 0.40}
     end
 

@@ -83,7 +83,9 @@ return function(common_player)
     local proxy = p_data.follow_proxy
     if proxy and proxy.valid then
       if proxy.surface ~= target_ent.surface then
-        proxy.teleport(target_ent.position, target_ent.surface)
+        proxy.destroy()
+        proxy = nil
+        p_data.follow_proxy = nil
       else
         local cur_pos = proxy.position
         local t_pos = target_ent.position
@@ -91,7 +93,9 @@ return function(common_player)
           proxy.teleport(t_pos)
         end
       end
-    else
+    end
+
+    if not (proxy and proxy.valid) then
       local new_proxy = target_ent.surface.create_entity({
         name = AD.player_proxy_name,
         position = target_ent.position,

@@ -60,8 +60,8 @@ return function(common_vehicle)
 
     
     local gs = mod.settings or {}
-    local raw_color = gs.path_line_color
-      or (settings.global["autodrive-path-color"] and settings.global["autodrive-path-color"].value)
+    local raw_color = (AD and AD.settings_data and AD.settings_data.get_visual("path_line_color", player))
+      or gs.path_line_color
       or {r = 0.15, g = 0.75, b = 0.30}
     local color = {
       r = raw_color.r,
@@ -70,8 +70,8 @@ return function(common_vehicle)
       a = 0.85
     }
 
-    local width = gs.path_line_width
-      or (settings.global["autodrive-path-line-thickness"] and settings.global["autodrive-path-line-thickness"].value)
+    local width = (AD and AD.settings_data and AD.settings_data.get_visual("path_line_thickness", player))
+      or gs.path_line_width
       or 2.0
 
     local renderings = {}

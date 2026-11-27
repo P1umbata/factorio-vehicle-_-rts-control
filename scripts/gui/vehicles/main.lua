@@ -20,6 +20,8 @@ require("scripts.gui.vehicles.frames")(M)
 require("scripts.gui.vehicles.rows")(M)
 require("scripts.gui.vehicles.buttons")(M)
 require("scripts.gui.vehicles.follow_tab")(M)
+require("scripts.gui.vehicles.formation_tab")(M)
+require("scripts.gui.vehicles.formation_preview")(M)
 require("scripts.gui.vehicles.lifecycle")(M)
 require("scripts.gui.vehicles.events")(M)
 

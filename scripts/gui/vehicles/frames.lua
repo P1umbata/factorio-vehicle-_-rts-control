@@ -147,6 +147,23 @@ return function(M)
       pane_follow.style.maximal_height = 600
       tabbed_pane.add_tab(tab_follow, pane_follow)
 
+      
+      local tab_formation = tabbed_pane.add({
+        type = "tab",
+        name = "AD_tab_formation",
+        caption = {"AD-GUI.tab_formation"},
+      })
+      local pane_formation = tabbed_pane.add({
+        type = "scroll-pane",
+        name = "AD_formation_tab_pane",
+        direction = "vertical",
+        horizontal_scroll_policy = "never",
+      })
+      pane_formation.style.horizontally_stretchable = true
+      pane_formation.style.minimal_width = 760
+      pane_formation.style.maximal_height = 820
+      tabbed_pane.add_tab(tab_formation, pane_formation)
+
       tabbed_pane.selected_tab_index = 1
     end
 
@@ -156,6 +173,16 @@ return function(M)
 
     if M.settings_tabs and M.settings_tabs.update_all_settings_tabs then
       M.settings_tabs.update_all_settings_tabs(player, gui)
+    end
+
+    local inner = gui["inner-frame"]
+    local tabbed_pane = inner and inner.valid and inner["AD_vehicles_tabbed_pane"]
+
+    if M.formation_tab and M.formation_tab.populate_formation_tab then
+      local pane_formation = tabbed_pane and tabbed_pane.valid and tabbed_pane["AD_formation_tab_pane"]
+      if pane_formation and pane_formation.valid then
+        M.formation_tab.populate_formation_tab(player, pane_formation)
+      end
     end
 
     AD.entered_function("leave")

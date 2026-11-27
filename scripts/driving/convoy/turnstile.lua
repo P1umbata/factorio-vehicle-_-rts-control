@@ -313,7 +313,7 @@ return function(convoy)
       end
     end
 
-    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, data.target)
+    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, data.target, { p = convoy_data.player_index })
     local new_dest_slots = (convoy.calculate_destination_slots and convoy.calculate_destination_slots(selected_vehicles, data.target, metrics)) or {}
     if throat_fork and #new_dest_slots > 1 then
       table.sort(new_dest_slots, function(slot_a, slot_b)

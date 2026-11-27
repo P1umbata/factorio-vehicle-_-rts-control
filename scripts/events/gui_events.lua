@@ -210,4 +210,18 @@ return function(common_events)
 
     AD.entered_event(event, "leave")
   end
+
+  
+  
+  
+  common_events.on_gui_location_changed = function(event)
+    AD.entered_event(event)
+
+    local elem = event.element
+    if elem and elem.valid and AD_gui_vehicles and AD_gui_vehicles.on_gui_location_changed then
+      AD_gui_vehicles.on_gui_location_changed(event)
+    end
+
+    AD.entered_event(event, "leave")
+  end
 end

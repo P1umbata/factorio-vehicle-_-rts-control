@@ -38,7 +38,6 @@ function Renderer.draw_formation_reticle(params)
   local radius = (params.vehicle and params.vehicle.valid and Renderer.get_vehicle_reticle_radius(params.vehicle)) or params.radius or 1.2
   local ttl = params.time_to_live or 60
   local cfg_color = (mod.settings and mod.settings.visual_order_reticle_color) or
-                    (settings.global["autodrive-visual-order-reticle-color"] and settings.global["autodrive-visual-order-reticle-color"].value) or
                     {r = 0.15, g = 0.60, b = 0.30, a = 0.65}
   local color_game = params.color_game or cfg_color
   local color_chart = params.color_chart or {

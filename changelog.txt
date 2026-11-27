@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.67
+Date: 27. 11. 2026
+  Features:
+    - Added a dedicated Formations tab to flexibly configure formation shape and spacing per vehicle type (ground, water, flying, spidertron) or individual model.
+
+---------------------------------------------------------------------------------------------------
 Version: 2.1.66
 Date: 27. 11. 2026
   Features:
