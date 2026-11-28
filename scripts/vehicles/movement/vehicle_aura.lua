@@ -399,8 +399,14 @@ return function(common_vehicle)
     
     local is_takeoff = state.is_taking_off or (vehicle.name and vehicle.name:find("raven2") ~= nil)
     local is_sep_supported = (mtype == "ground" or mtype == "water") and not is_takeoff
-    local sep_setting = settings and settings.global and settings.global["autodrive-separation-enabled"]
-    local use_predictive_sep = is_sep_supported and (AD_driving and AD_driving.separation ~= nil) and (not sep_setting or sep_setting.value)
+    local sep_enabled
+    if mod and mod.settings and mod.settings.separation_enabled ~= nil then
+      sep_enabled = mod.settings.separation_enabled
+    else
+      local sep_setting = settings and settings.global and settings.global["autodrive-separation-enabled"]
+      sep_enabled = (not sep_setting or sep_setting.value)
+    end
+    local use_predictive_sep = is_sep_supported and (AD_driving and AD_driving.separation ~= nil) and sep_enabled
     if stuck_level >= 4 and use_predictive_sep then
       
       if state.aura_render_id and state.aura_render_id.valid then

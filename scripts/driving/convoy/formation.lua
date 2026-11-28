@@ -219,8 +219,11 @@ return function(convoy)
         local old_slot = vst.convoy_slot
         vst.convoy_slot = chosen_slot
         
-        if cdata.cached_exit_paths and old_slot and (old_slot.x ~= chosen_slot.x or old_slot.y ~= chosen_slot.y) then
-          cdata.cached_exit_paths[vid] = nil
+        if old_slot and (old_slot.x ~= chosen_slot.x or old_slot.y ~= chosen_slot.y) then
+          vst.exit_routed = nil
+          if cdata.cached_exit_paths then
+            cdata.cached_exit_paths[vid] = nil
+          end
         end
         
         if cdata.layout_applied then
@@ -234,7 +237,6 @@ return function(convoy)
     end
     cdata.destination_slots = refined_slots
     cdata.formation_ready = true
-    AD.writeDebug("Convoy %s destination parking slots refined via background formation task (%s slots)", {convoy_id, #refined_slots})
 
     
     if not cdata.layout_applied and not cdata.is_patrol and (not cdata.order_queue or #cdata.order_queue == 0) and not cdata.waiting_extension_path then
@@ -427,7 +429,6 @@ return function(convoy)
     }
     mod.active_convoys[convoy_id] = convoy_data
 
-
     for i, sv in ipairs(selected_vehicles) do
       local v_state = sv.state
 
@@ -532,7 +533,6 @@ return function(convoy)
     )
 
     if is_direct_clear then
-      AD.writeDebug("Convoy %s direct scout route approved (0-tick)! Initializing trunk immediately.", {convoy_id})
       if AD_path and AD_path.subdivide_long_segments then
         direct_scout = AD_path.subdivide_long_segments(direct_scout, 5.0)
       end
@@ -557,10 +557,7 @@ return function(convoy)
         end
       end
 
-      if enqueued then
-        AD.writeDebug("Enqueued Convoy Scout Path %s from Leader {%s, %s} to Target {%s, %s}!",
-                      {convoy_id, leader_entity.position.x, leader_entity.position.y, target.x, target.y})
-      else
+      if not enqueued then
         convoy.abort_convoy_to_standard(convoy_id, selected_vehicles, target, event, p, player)
         return false
       end

@@ -37,6 +37,20 @@ return function(common_path)
     common_path.master_destroy_path_segment(seg)
   end
 
+  
+  local function clear_segment_array(id)
+    local renderings = id and mod.path_renderings and mod.path_renderings[id]
+    if not renderings then return end
+    for k = #renderings, 1, -1 do
+      destroy_segment_pair(renderings[k])
+      table.remove(renderings, k)
+    end
+  end
+  common_path.clear_stale_segment_renderings = function(state)
+    local id = state and (state.id or (state.entity and state.entity.valid and state.entity.unit_number))
+    clear_segment_array(id)
+  end
+
   local function dist_sq(p1, p2)
     local dx = p1.x - p2.x
     local dy = p1.y - p2.y
@@ -44,11 +58,6 @@ return function(common_path)
   end
 
   common_path.render_path_segment = function(vehicle, from, to, is_patrol, options)
-    AD.entered_function({vehicle, from, to})
-
-    if not (vehicle and vehicle.valid) then
-      AD.arg_err(vehicle, "vehicle")
-    end
 
     local id = vehicle.unit_number
     mod.path_renderings[id] = mod.path_renderings[id] or {}
@@ -91,12 +100,10 @@ return function(common_path)
     end
 
     if is_short then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "suppressed path line below distance threshold")
       return
     end
 
     if (is_patrol_line or is_follow or is_rescue) and (from == vehicle or to == vehicle or (type(from) == "table" and from.valid) or (type(to) == "table" and to.valid)) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "suppressed vehicle body line in patrol/follow mode")
       return
     end
 
@@ -105,16 +112,10 @@ return function(common_path)
       table.insert(mod.path_renderings[id], seg)
     end
 
-    AD.entered_function("leave")
   end
 
   
   common_path.remove_path_segment_rendering = function(vehicle_or_state_or_id, index)
-    AD.entered_function({vehicle_or_state_or_id, index})
-
-    AD.assert(vehicle_or_state_or_id, {"LuaEntity", "table", "number"},
-                                      "vehicle or vehicle state or ID")
-    AD.assert(index, {"number", "nil"}, "index or nil")
 
     local id
     local vehicle = nil
@@ -137,10 +138,8 @@ return function(common_path)
         vehicle = vehicle_or_state_or_id
       end
     end
-    AD.show("id", id)
 
     if not mod.path_renderings[id] then
-      AD.entered_function({}, "leave", "no path_renderings stored for vehicle")
       return
     end
 
@@ -160,7 +159,6 @@ return function(common_path)
       end
     end
 
-    AD.entered_function("leave")
   end
 
   
@@ -235,23 +233,10 @@ return function(common_path)
             common_path.master_set_segment_from(renderings[1], vehicle)
           end
         else
-          local f_pos = lead_seg.from and (lead_seg.from.position or lead_seg.from)
-          local starts_at_cur = false
-          if f_pos and f_pos.x and f_pos.y then
-            local fdx = f_pos.x - cur_pos.x
-            local fdy = f_pos.y - cur_pos.y
-            starts_at_cur = (fdx * fdx + fdy * fdy) <= 0.25
-          end
-          if not starts_at_cur then
-            destroy_segment_pair(renderings[1])
-            table.remove(renderings, 1)
-          end
-          local is_wpt = cur_target.is_loop_waypoint or cur_target.waypoint_idx ~= nil
-          local is_qwpt = (not is_p) and (cur_target.is_queue_waypoint == true)
-          local new_seg = draw_path_segment_pair(vehicle.surface, vehicle.force, vehicle, cur_pos, is_p, { is_loop_waypoint = is_wpt, is_queue_waypoint = is_qwpt })
-          if new_seg then
-            table.insert(renderings, 1, new_seg)
-          end
+          
+          clear_segment_array(id)
+          state.path_index = 2
+          common_path.render_path(state)
         end
       end
     end
@@ -259,10 +244,7 @@ return function(common_path)
 
   
   common_path.remove_target_rendering = function(vehicle_or_state_or_id)
-    AD.entered_function({vehicle_or_state_or_id})
 
-    AD.assert(vehicle_or_state_or_id, {"LuaEntity", "table", "number"},
-                                      "vehicle or vehicle state")
     local id
     do
       local t = type(vehicle_or_state_or_id)
@@ -274,38 +256,27 @@ return function(common_path)
         id = (vehicle_or_state_or_id.valid and vehicle_or_state_or_id.unit_number)
       end
     end
-    AD.show("id", id)
 
     local renderings = mod.path_renderings[id]
     if not renderings then
-      AD.entered_function({}, "leave", "no path renderings stores for vehicle")
       return
     end
 
-    AD.writeDebugNewBlock("Do we have renderings for the destination pointer?")
     local pointer = renderings.pointer
     if pointer then
       destroy_segment_pair(pointer)
-      AD.writeDebugNewBlock("Removing table for renderings of destination pointer!")
       renderings.pointer = nil
-    else
-      AD.writeDebug("No!")
-    end
+end
 
-    AD.entered_function("leave")
   end
 
   
   common_path.render_target = function(state)
-    AD.entered_function({state})
-
-    AD.assert(state, "table")
 
     local vehicle = state.entity
 
     if not (vehicle and vehicle.valid) then
       local reason = vehicle and "not a valid vehicle" or "no vehicle"
-      AD.entered_function(AD.EMPTY_TAB, "leave", reason)
       return
     end
 
@@ -313,16 +284,12 @@ return function(common_path)
 
     mod.path_renderings = mod.path_renderings or {}
     local renderings = mod.path_renderings[id]
-    AD.show("renderings", renderings)
 
     common_path.remove_target_rendering(id)
-    AD.show("renderings", renderings)
-    AD.show("state.goal", state.goal)
 
     
     local is_follow = (state.follow ~= nil or state.follow_vehicle_id ~= nil or state.drive_mode == "follow_player" or state.drive_mode == "follow_vehicle")
     if is_follow then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "target pointer suppressed in follow mode")
       return
     end
 
@@ -332,9 +299,7 @@ return function(common_path)
         renderings = mod.path_renderings[id]
       end
 
-      if renderings.pointer then
-        AD.writeDebug("No: have renderings!")
-      else
+      if not (renderings.pointer) then
         local is_patrol = state.is_patrol or (state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id] and mod.active_convoys[state.convoy_id].is_patrol)
         local pointer_color = is_patrol and {r = 0.75, g = 0.25, b = 0.95, a = 0.45} or {r = 0.10, g = 0.55, b = 0.15, a = 0.35}
 
@@ -349,19 +314,13 @@ return function(common_path)
           time_to_live = (is_patrol and 0 or PATH_RENDER_TTL),
         }
 
-        AD.writeDebug("Yes: creating rendering for normal view!")
         renderings.pointer = { game = rendering.draw_circle(render_data), }
 
-        AD.writeDebug("Creating rendering for map/remote view!")
         render_data.render_mode = "chart"
         renderings.pointer.chart = rendering.draw_circle(render_data)
       end
-    else
-      AD.writeDebug("No: no goal!")
-    end
-    AD.show("renderings.pointer", renderings and renderings.pointer)
+end
 
-    AD.entered_function("leave")
   end
 
   
@@ -463,26 +422,15 @@ return function(common_path)
 
   
   common_path.render_path = function(state)
-    AD.entered_function({state})
-
-    AD.assert(state, "table")
 
     if should_suppress_path_rendering(state) then
       if state.path then
         state.path_index = #state.path + 1
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "path lines suppressed due to length threshold")
       return
     end
 
-    AD.show("state.path_index", state.path_index)
-    AD.show("#state.path", #state.path)
-    AD.show("state.path_index <= #state.path", state.path_index and state.path_index <= #state.path)
-
     local vehicle = state.entity
-    if not (vehicle and vehicle.valid) then
-      AD.arg_err(vehicle, "vehicle")
-    end
 
     local id = vehicle.unit_number
     mod.path_renderings = mod.path_renderings or {}
@@ -516,14 +464,10 @@ return function(common_path)
       state.path_index = #state.path + 1
     end
 
-    AD.entered_function("leave")
   end
 
   
   common_path.remove_path_rendering = function(state, options)
-    AD.entered_function({state})
-
-    AD.assert(state, "table", "vehicle state")
 
     local id = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
     local renderings = id and mod.path_renderings and mod.path_renderings[id]
@@ -562,15 +506,11 @@ return function(common_path)
       end
     end
 
-    AD.writeDebugNewBlock("Try to remove path renderings for vehicle %s?", {id})
     if renderings then
-      AD.show("renderings", renderings)
 
       common_path.remove_target_rendering(id)
 
-      AD.writeDebugNewBlock("Trying to remove renderings of path segments!")
       for segment = #renderings, 1, -1 do
-        AD.show("renderings["..segment.."]", renderings[segment])
         common_path.remove_path_segment_rendering(state, segment)
       end
 
@@ -583,9 +523,7 @@ return function(common_path)
       mod.path_renderings[id] = nil
     end
     state.path_render_suppressed = nil
-    AD.show("renderings", renderings)
 
-    AD.entered_function("leave")
   end
 
   
@@ -595,7 +533,6 @@ return function(common_path)
     local is_convoy = (state.drive_mode == "convoy")
     local convoy_data = is_convoy and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id]
     local is_patrol = state.is_patrol or (convoy_data and convoy_data.is_patrol)
-    local is_single_line = (state.path and #state.path <= 1)
     local next_pt = state.path and state.path[1]
 
     
@@ -610,11 +547,8 @@ return function(common_path)
           local at_or_past_p2 = (next_pt and next_pt.trunk_seg_idx and next_pt.trunk_seg_idx >= 1)
                              or (state.path and state.path[2] and state.path[2].trunk_seg_idx and state.path[2].trunk_seg_idx >= 2)
                              or (pos and p2 and ((pos.x - p2.x)^2 + (pos.y - p2.y)^2 < 4.0))
-          if at_or_past_p2 then
-            entry1.expected_vehicles[vid] = nil
-            if next(entry1.expected_vehicles) == nil and common_path.decrement_trunk_segment then
-              common_path.decrement_trunk_segment(cdata, 1)
-            end
+          if at_or_past_p2 and common_path.decrement_trunk_segment then
+            common_path.decrement_trunk_segment(cdata, 1, vid)
           end
         end
       end
@@ -633,7 +567,7 @@ return function(common_path)
       elseif cdata and common_path.remove_convoy_trunk_segment then
         common_path.remove_convoy_trunk_segment(cdata)
       end
-    elseif not is_single_line then
+    else
       local in_approach = state.in_patrol_approach or (convoy_data and convoy_data.in_patrol_approach)
       if is_patrol and not in_approach then
         return
@@ -698,13 +632,50 @@ return function(common_path)
   end
 
   
+  local function destroy_trunk_entry(convoy_data, entry)
+    if not (convoy_data and entry and entry.seg) then return end
+    local seg = entry.seg
+    entry.seg = nil
+    destroy_segment_pair(seg)
+    if convoy_data.master_renderings then
+      for i = #convoy_data.master_renderings, 1, -1 do
+        if convoy_data.master_renderings[i] == seg then
+          table.remove(convoy_data.master_renderings, i)
+          break
+        end
+      end
+    end
+  end
+
+  
+  common_path.clear_vehicle_trunk_before = function(convoy_data, vehicle_id, limit_seg_idx)
+    if not (convoy_data and convoy_data.trunk_segments and vehicle_id and limit_seg_idx) then return end
+    if convoy_data.is_patrol then return end
+    local max_idx = math.min(#convoy_data.trunk_segments, limit_seg_idx - 1)
+    if max_idx < 1 then return end
+
+    for prev_idx = 1, max_idx do
+      local prev_entry = convoy_data.trunk_segments[prev_idx]
+      if prev_entry and not prev_entry.is_patrol and prev_entry.expected_vehicles and prev_entry.expected_vehicles[vehicle_id] then
+        prev_entry.expected_vehicles[vehicle_id] = nil
+        if next(prev_entry.expected_vehicles) == nil and prev_entry.seg then
+          destroy_trunk_entry(convoy_data, prev_entry)
+        end
+      end
+    end
+  end
+
+  
   common_path.decrement_trunk_segment = function(convoy_data, seg_idx, vehicle_id)
     if not (convoy_data and convoy_data.trunk_segments and seg_idx) then return end
     local entry = convoy_data.trunk_segments[seg_idx]
-    if not entry then return end
-
-    if entry.is_patrol then
+    if not entry or entry.is_patrol then
       return
+    end
+
+    
+    if seg_idx >= 2 and vehicle_id then
+      common_path.clear_vehicle_trunk_before(convoy_data, vehicle_id, seg_idx)
     end
 
     if entry.expected_vehicles then
@@ -716,47 +687,17 @@ return function(common_path)
       end
     end
 
-    if entry.seg then
-      local seg = entry.seg
-      entry.seg = nil
-      destroy_segment_pair(seg)
-      if convoy_data.master_renderings then
-        for i = #convoy_data.master_renderings, 1, -1 do
-          if convoy_data.master_renderings[i] == seg then
-            table.remove(convoy_data.master_renderings, i)
-            break
-          end
-        end
-      end
-    end
-
-    
-    if seg_idx >= 2 and vehicle_id and convoy_data.trunk_segments[1] and convoy_data.trunk_segments[1].expected_vehicles then
-      convoy_data.trunk_segments[1].expected_vehicles[vehicle_id] = nil
-      if next(convoy_data.trunk_segments[1].expected_vehicles) == nil and convoy_data.trunk_segments[1].seg then
-        common_path.decrement_trunk_segment(convoy_data, 1)
-      end
-    end
+    destroy_trunk_entry(convoy_data, entry)
   end
 
   
   common_path.unregister_vehicle_from_convoy_trunk = function(convoy_data, vehicle_id)
     if not (convoy_data and convoy_data.trunk_segments and vehicle_id) then return end
-    for seg_idx, entry in pairs(convoy_data.trunk_segments) do
+    for _, entry in pairs(convoy_data.trunk_segments) do
       if entry.expected_vehicles and entry.expected_vehicles[vehicle_id] then
         entry.expected_vehicles[vehicle_id] = nil
-        if (not convoy_data.is_patrol) and (not entry.is_patrol) and (next(entry.expected_vehicles) == nil) and entry.seg then
-          local seg = entry.seg
-          entry.seg = nil
-          destroy_segment_pair(seg)
-          if convoy_data.master_renderings then
-            for i = #convoy_data.master_renderings, 1, -1 do
-              if convoy_data.master_renderings[i] == seg then
-                table.remove(convoy_data.master_renderings, i)
-                break
-              end
-            end
-          end
+        if (not convoy_data.is_patrol) and (not entry.is_patrol) and (next(entry.expected_vehicles) == nil) then
+          destroy_trunk_entry(convoy_data, entry)
         end
       end
     end

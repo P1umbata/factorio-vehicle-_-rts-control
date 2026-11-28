@@ -7,8 +7,6 @@ if script.mod_name ~= "autodrive" then
 end
 
 
-AD.entered_file()
-
 
 local check = function(force, techname)
   if force.technologies[techname] ~= nil and force.technologies[techname].researched then
@@ -43,5 +41,3 @@ for p, player in pairs(game.players) do
 end
 
 
-
-AD.entered_file("leave")

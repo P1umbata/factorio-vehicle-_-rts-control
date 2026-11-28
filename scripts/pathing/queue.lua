@@ -71,9 +71,6 @@ return function(common_path)
       common_path.dispatch_next_path_extension(state, vehicle)
     end
 
-    AD.writeDebug("Queued and dispatched order extension for vehicle #%s -> Goal {%s, %s} (pending: %s)",
-                  {vehicle.unit_number, dest.x, dest.y, #state.pending_extensions})
-
     return true
   end
 
@@ -181,8 +178,6 @@ return function(common_path)
       )
       if enqueued then
         state.is_awaiting_extension_path = true
-        AD.writeDebug("Enqueued single path extension for vehicle %s -> Goal {%s, %s}",
-                      {data.vehicle_id, dest.x, dest.y})
         return true
       end
     else
@@ -191,8 +186,6 @@ return function(common_path)
         mod.path_extension_requests = mod.path_extension_requests or {}
         mod.path_extension_requests[req_id] = data
         state.is_awaiting_extension_path = true
-        AD.writeDebug("Requested single path extension #%s for vehicle %s -> Goal {%s, %s}",
-                      {req_id, data.vehicle_id, dest.x, dest.y})
         return true
       end
     end

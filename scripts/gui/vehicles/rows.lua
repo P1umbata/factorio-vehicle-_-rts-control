@@ -101,25 +101,15 @@ return function(M)
   
   
   set_elements_enabled_state = function(tab, v_data)
-    AD.entered_function({tab, v_data})
-
-    if not AD.assert(tab, "LuaGuiElement", "GUI table") or tab.type ~= "table" then
-      AD.arg_err(tab, "LuaGuiElement "..AD.enquote("table"))
-    end
-    AD.assert(v_data, "table")
-
     local player = AD.ascertain_player(tab.player_index)
-    AD.show("player", player)
 
-    local id      = AD.assert(v_data.id, "number", "unit_number") and v_data.id
-    local msg     = AD.assert(v_data.msg, {"string", "table", "nil"}, "message") and
-                      v_data.msg
-    local enabled = AD.assert(v_data.enabled, "boolean") and v_data.enabled
+    local id      = v_data.id
+    local msg     = v_data.msg
+    local enabled = v_data.enabled
 
     local element, tags
 
     
-    AD.writeDebugNewBlock("Checking select button")
     local sel_cell = tab[col_names.select..id]
     element = sel_cell and (sel_cell.type == "flow" and sel_cell[AD.gui_vehicles_prefix.."sel_btn_"..id] or sel_cell)
     if element and element.valid then
@@ -142,9 +132,6 @@ return function(M)
       if v_data.select_state then
         element.style = 'autodrive_button_'..v_data.select_state
       end
-      AD.show("element.enabled", element.enabled)
-      AD.show("element.tooltip", element.tooltip)
-      AD.show("element.style", element.style)
     end
 
     
@@ -169,7 +156,6 @@ return function(M)
     end
 
     
-    AD.writeDebug("Checking locate button")
     element = tab[col_names.locate..id]
     if element and element.valid then
       element.enabled = true
@@ -177,64 +163,42 @@ return function(M)
     end
 
     
-    AD.writeDebug("Checking stop button")
     element = tab[col_names.stop..id]
     if element and element.valid then
       element.enabled = enabled
       element.tooltip = msg or {tooltips..'stop'}
       element.style = v_data.has_activity and "autodrive_button_red" or "autodrive_button_off"
       element.style.size = 28
-      AD.show("element.enabled", element.enabled)
-      AD.show("element.tooltip", element.tooltip)
     end
 
     
-    AD.writeDebugNewBlock("Checking follow switch")
     element = tab[col_names.follow..id]
     if element and element.valid then
-      AD.show("v_data.follow", v_data.follow)
-      AD.show("enabled", enabled)
       if v_data.follow ~= nil then
-        AD.writeDebug("Using v_data.follow")
         element.enabled = v_data.follow
       else
-        AD.writeDebug("Using enabled")
         element.enabled = enabled
       end
       element.switch_state = v_data.follow_switch_state or 'left'
       element.allow_none_state = false
       element.style.width = 32
       element.tooltip = msg or v_data.follow_tooltip
-      AD.show("element.enabled", element.enabled)
-      AD.show("element.tooltip", element.tooltip)
     end
 
     
-    AD.writeDebugNewBlock("Checking owner label")
     element = tab[col_names.owner..id]
     if element and element.valid then
       element.caption = v_data.owner_caption or ''
       element.tooltip = v_data.owner_tooltip or ''
-      AD.show("element.caption", AD.enquote(element.caption))
-      AD.show("element.tooltip", element.tooltip)
     end
 
     
-    AD.writeDebugNewBlock("Checking locked sprite")
     element = tab[col_names.locked..id]
     if element and element.valid then
-      AD.show("element.type", element.type)
-      AD.show("v_data.vehicle_is_active", v_data.vehicle_is_active)
       element.sprite = v_data.vehicle_is_active and '' or v_data.locked_icon
       element.tooltip = v_data.vehicle_is_active and '' or msg
-      AD.show("element.sprite", AD.enquote(element.sprite))
-      AD.show("element.tooltip", element.tooltip)
     end
 
-
-
-
-    AD.entered_function("leave")
   end
   M.set_elements_enabled_state = set_elements_enabled_state
 
@@ -242,18 +206,9 @@ return function(M)
   
   
   adjust_enabled_states = function(player, gui_table, state)
-    AD.entered_function({player, gui_table, state})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
     local p_data = mod.player_data[player.index]
-
-    if not (AD.assert(gui_table, "LuaGuiElement")
-            and gui_table.valid and gui_table.type == "table") then
-      AD.arg_err(gui_table, "vehicle table")
-    end
 
     local vehicle, v_id
     if state and state.object_name == "LuaEntity" then
@@ -263,10 +218,6 @@ return function(M)
     else
       vehicle = state and state.entity
       v_id = state and state.id
-    end
-
-    if not (vehicle and vehicle.valid) then
-      AD.arg_err(vehicle, "vehicle")
     end
 
     if not state then
@@ -315,14 +266,8 @@ return function(M)
     local vehicle_belongs_to = AD_vehicle.vehicle_owner(state) or {name = ''}
     local owned_by_player = (state.owner == player.index)
     local follows_player = (state.follow == player.index)
-    AD.show("vehicle_belongs_to", vehicle_belongs_to)
-    AD.show("owned_by_player", owned_by_player)
-    AD.show("follows_player", follows_player)
 
-
-    AD.writeDebugNewBlock("Is %s active?", {AD.argprint(vehicle)})
     if vehicle.active then
-      AD.writeDebug("Yes!")
       args.vehicle_is_active = true
 
       local followed_player = AD.ascertain_player(state.follow)
@@ -330,8 +275,6 @@ return function(M)
                           followed_player.name or ''
 
       if state.owner and not owned_by_player then
-        AD.writeDebug("Player: %s\tvehicle_belongs_to: %s",
-                      {player.index, state.owner})
         args.enabled = false
         args.msg = {
           tooltips..'controlled_by_other',
@@ -351,7 +294,6 @@ return function(M)
                                     (state.owner and game.players[state.owner].name)
                                   }
       else
-        AD.writeDebug("%s is available!", {AD.argprint(vehicle)})
         args.enabled = true
         args.select_state = (state.selected and owned_by_player) and 'on' or 'off'
         local p_veh = player.vehicle or (player.character and player.character.vehicle)
@@ -365,7 +307,6 @@ return function(M)
         args.follow_switch_state = (args.follow and follows_player) and
                                     'right' or 'left'
 
-        AD.show("state.follow -- setting owner caption", state.follow)
         args.owner_caption = {
           '',
           (state.follow and followed_player) or
@@ -377,7 +318,6 @@ return function(M)
                               (state.follow and
                                 {tooltips..'follow_player', followed_player}) or
                               ''
-
 
         args.can_unpublish =  owned_by_player or follows_player or
                               not (state.owner or state.follow or state.follow_vehicle_id)
@@ -392,27 +332,20 @@ return function(M)
       end
 
     else
-      AD.writeDebug("No!")
       args.enabled = false
       args.follow_switch_state = (state.follow == player.index) and 'right' or 'left'
 
-      AD.show("GCKI", GCKI)
-      AD.show("state.GCKI_locked_by", state.GCKI_locked_by)
-      AD.show("GCKI and state.GCKI_locked_by", GCKI and state.GCKI_locked_by)
       if GCKI and state.GCKI_locked_by then
-        AD.show("Vehicle is locked by", state.GCKI_locked_by)
         local locked_by_player = (state.GCKI_locked_by == player.index)
         args.locked_icon = 'item/'..GCKI_KEY_NAME
 
         if locked_by_player then
-          AD.writeDebug("Player has locked %s", {AD.argprint(vehicle)})
           args.msg = {"AUTODRIVE-gui.locked", AD.loc_name(vehicle)}
           args.unpublish_tooltip = locked_by_player and {
             tooltips..'unpublish',
             AD.loc_name(vehicle)
           }
         else
-          AD.writeDebug("Somebody else has locked %s!", {AD.argprint(vehicle)})
           local locker = AD.ascertain_player(state.GCKI_locked_by)
           locker = locker and locker.valid and locker.name or ''
           args.msg = {"AUTODRIVE-gui.locked_by_other", AD.loc_name(vehicle), locker}
@@ -424,7 +357,6 @@ return function(M)
         end
         args.can_unpublish = locked_by_player
       else
-        AD.writeDebug("%s is inactive!", {AD.argprint(vehicle)})
         args.msg = {"AUTODRIVE-gui.inactive", AD.loc_name(vehicle)}
         args.locked_icon = 'autodrive-inactive'
         args.can_unpublish =  not (state.owner or state.follow or state.follow_vehicle_id) or
@@ -443,7 +375,6 @@ return function(M)
     args.has_activity = AD_vehicle.master_has_activity and AD_vehicle.master_has_activity(state or vehicle)
     set_elements_enabled_state(gui_table, args)
 
-    AD.entered_function("leave")
   end
   M.adjust_enabled_states = adjust_enabled_states
 
@@ -487,7 +418,6 @@ return function(M)
         tooltip = {"AD-GUI.master-select-tt"},
       })
       el.style.size = 28
-      AD.created_msg(el)
     else
       if hdr_cell.type == "flow" then
         local spacer = hdr_cell[prefix .. "hdr_planet_spacer"]
@@ -504,7 +434,6 @@ return function(M)
         type = "empty-widget",
         name = prefix .. "hdr_empty_2",
       })
-      AD.created_msg(hdr_2)
     end
     hdr_2.style.minimal_width = 140
     hdr_2.style.maximal_width = 180
@@ -517,7 +446,6 @@ return function(M)
         type = "empty-widget",
         name = prefix .. "hdr_empty_3",
       })
-      AD.created_msg(hdr_3)
     end
     hdr_3.style.minimal_width = 100
     hdr_3.style.height = 28
@@ -529,7 +457,6 @@ return function(M)
         type = "empty-widget",
         name = prefix .. "hdr_empty_locate",
       })
-      AD.created_msg(hdr_locate)
     end
     hdr_locate.style.size = 28
 
@@ -543,7 +470,6 @@ return function(M)
         tooltip = {"AD-GUI.master-follow-tt"},
       })
       el.style.width = 32
-      AD.created_msg(el)
     end
 
     
@@ -553,7 +479,6 @@ return function(M)
         type = "empty-widget",
         name = prefix .. "hdr_empty_7",
       })
-      AD.created_msg(hdr_7)
     end
     hdr_7.style.minimal_width = 80
     hdr_7.style.height = 28
@@ -565,7 +490,6 @@ return function(M)
         name = prefix .. "hdr_empty_8",
       })
       el.style.size = 20
-      AD.created_msg(el)
     end
 
     
@@ -578,9 +502,7 @@ return function(M)
         tooltip = {"AD-GUI.master-stop-tt"},
       })
       el.style.size = 28
-      AD.created_msg(el)
     end
-
 
   end
   M.create_table_header = create_table_header
@@ -589,47 +511,31 @@ return function(M)
   
   
   player_vehicles.add_to_gui = function(player, vehicles_or_state)
-    AD.entered_function({player, vehicles_or_state})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
-    AD.show("player", player.name)
 
     local main_frame = player.gui.screen[gui_names.frames.main]
     if not (main_frame and main_frame.valid and main_frame.visible) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "GUI not visible")
       return
     end
 
     local force = player.force
-    AD.show("mod.force_data["..force.name.."]", mod.force_data[force.name])
     local p_data = mod.player_data[player.index]
 
     local state, have_state, vehicles
 
-    AD.assert(vehicles_or_state, {"LuaEntity", "table"})
     if vehicles_or_state.object_name == "LuaEntity" then
-      AD.writeDebug("%s is a single vehicle!", {AD.argprint(vehicles_or_state)})
       vehicles = {vehicles_or_state}
     elseif vehicles_or_state.entity then
-      AD.writeDebug("Single vehicle state!")
       vehicles = {vehicles_or_state.entity}
       state = vehicles_or_state
       have_state = true
-      AD.show("vehicles", vehicles)
-      AD.show("state", state)
-      AD.show("have_state", have_state)
     else
       local cnt = table_size(vehicles_or_state)
-      AD.writeDebug("%s vehicle%s!", {cnt, cnt ~= 1 and "s" or ""})
       vehicles = vehicles_or_state
     end
 
-    AD.writeDebugNewBlock("Getting table for vehicle list!")
     local vehicle_list = player_vehicles.get_gui_table(player)
-    AD.show("vehicle_list after player_vehicles.get_gui_table()", vehicle_list)
 
     local has_multi_planets = has_vehicles_on_multiple_planets(player, vehicles)
     if p_data then
@@ -644,23 +550,17 @@ return function(M)
           show_toggle_button, show_on_map, show_on_camera
 
     for v, vehicle in pairs(vehicles) do
-      AD.show("have_state", have_state)
       v_id = (have_state and state.id) or
               (vehicle and vehicle.valid and vehicle.unit_number)
       state = (have_state and state) or (v_id and mod.vehicles and mod.vehicles[v_id])
       local actual_vehicle = (vehicle and vehicle.valid and vehicle) or (state and state.entity and state.entity.valid and state.entity)
-      AD.show("vehicle", vehicle)
-      AD.show("v_id", v_id)
-      AD.show("state", state)
 
       local passes_filter = true
       if player_vehicles.is_vehicle_matching_filters then
         passes_filter = player_vehicles.is_vehicle_matching_filters(actual_vehicle or state, p_data)
       end
 
-      AD.writeDebugNewBlock("Add %s to GUI?", {AD.argprint(vehicle)})
       if actual_vehicle and actual_vehicle.valid and passes_filter then
-        AD.writeDebug("Yes!")
         show_toggle_button = true
         v_locker = state and state.GCKI_locked_by
         v_owner = state and state.owner
@@ -674,23 +574,15 @@ return function(M)
                                     (v_owner == nil)
         player_named_vehicle      = (named_by == player.index)
 
-        AD.show("named_by", named_by)
-        AD.show("custom name", custom_name)
-        AD.show("mod.named_vehicles.by_id["..v_id.."]", mod.named_vehicles.by_id[v_id])
-
         show_on_map     = (p_data.show_on_map and p_data.show_on_map.entity and
                             p_data.show_on_map.entity.valid and
                             p_data.show_on_map.entity.unit_number == v_id) or
                           false
-        AD.show("show_on_map", show_on_map)
 
         show_on_camera  = (p_data.show_on_camera and p_data.show_on_camera.entity and
                             p_data.show_on_camera.entity.valid and
                             p_data.show_on_camera.entity.unit_number == v_id) or
                           false
-        AD.show("show_on_camera", show_on_camera)
-
-        AD.writeDebugNewBlock("Check whether we must add elements for %s!", {AD.argprint(vehicle)})
 
         local actual_vehicle = (vehicle and vehicle.valid and vehicle) or (state and state.entity and state.entity.valid and state.entity)
         local v_quality = actual_vehicle and actual_vehicle.quality
@@ -718,7 +610,6 @@ return function(M)
           planet_icon.style.top_margin = 4
           planet_icon.style.bottom_margin = 4
           planet_icon.visible = (has_multi_planets == true)
-          AD.created_msg(planet_icon)
 
           local sel_btn = sel_flow.add({
             type = 'sprite-button',
@@ -728,7 +619,6 @@ return function(M)
             style = 'autodrive_button_off',
           })
           sel_btn.style.size = 28
-          AD.created_msg(sel_btn)
         end
 
         
@@ -743,7 +633,6 @@ return function(M)
           element.style.minimal_width = 140
           element.style.maximal_width = 180
           element.style.vertical_align = "center"
-          AD.created_msg(element)
         end
 
         
@@ -756,7 +645,6 @@ return function(M)
           })
           element.style.minimal_width = 80
           element.style.vertical_align = "center"
-          AD.created_msg(element)
         end
 
         
@@ -773,7 +661,6 @@ return function(M)
             tooltip = {"AD-GUI.locate-vehicle-tt"},
           })
           element.style.size = 28
-          AD.created_msg(element)
         end
 
         
@@ -786,7 +673,6 @@ return function(M)
             tooltip = {tooltips.."follow"},
           })
           element.style.width = 32
-          AD.created_msg(element)
         end
 
         
@@ -799,7 +685,6 @@ return function(M)
           })
           element.style.single_line = true
           element.style.minimal_width = 80
-          AD.created_msg(element)
         end
 
         
@@ -811,7 +696,6 @@ return function(M)
             caption = {'', ''},
           })
           element.style.size = 20
-          AD.created_msg(element)
         end
 
         
@@ -825,18 +709,13 @@ return function(M)
             tooltip = {tooltips.."stop"},
           })
           element.style.size = 28
-          AD.created_msg(element)
         end
 
-
-      else
-        AD.writeDebug("No: no vehicle state stored!")
-      end
+end
     end
 
     player_vehicles.update_master_header_controls(player, vehicle_list)
 
-    AD.entered_function("leave")
   end
 
   
@@ -926,16 +805,8 @@ return function(M)
   
   
   player_vehicles.remove_from_gui = function(player, vehicles, flags)
-    AD.entered_function({player, vehicles, flags})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
-    AD.show("player", player.name)
-
-    AD.assert(vehicles, "table")
-    AD.assert(flags, {"table", "nil"})
 
     local keep_gui_visible = flags and flags.keep_gui_visible
     local gui = get_gui(player)
@@ -943,7 +814,6 @@ return function(M)
     local vehicle_list = player_vehicles.get_gui_table(player, gui, pass_on)
 
     if not vehicle_list then
-      AD.entered_function(AD.EMPTY_TAB, "leave", AD.argprint(player).." has no vehicle list!")
       return
     end
 
@@ -954,49 +824,31 @@ return function(M)
       for c, column in pairs(col_names) do
         col_name = column..id
         if vehicle_list[col_name] and vehicle_list[col_name].valid then
-          AD.writeDebug("Must remove %s!", {AD.argprint(vehicle_list[col_name])})
           vehicle_list[col_name].destroy()
         end
       end
 
-      AD.show("#vehicle_list.children", #vehicle_list.children)
-      AD.show("keep_gui_visible", keep_gui_visible)
-
       if not (#vehicle_list.children > 14 or keep_gui_visible) then
         gui.visible = false
-        AD.writeDebug("Made GUI of %s invisible!", {AD.argprint(player)})
         
       end
     end
 
-    AD.entered_function("leave")
   end
 
   
   
   
   player_vehicles.update_vehicle_entry = function(player, state)
-    AD.entered_function({player, state})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
-    AD.show("player", player.name)
-    AD.show("p_data", mod.player_data[player.index])
 
-    AD.writeDebugNewBlock("Is %s connected?", {AD.argprint(player)})
     if player.connected then
-      AD.writeDebug("Yes: getting table for vehicle list!")
       local vehicle_list = player_vehicles.get_gui_table(player)
 
-      AD.writeDebugNewBlock("Adjusting enabled states of GUI elements!")
       adjust_enabled_states(player, vehicle_list, state)
-    else
-      AD.writeDebug("No: nothing to do!")
-    end
+end
 
-    AD.entered_function("leave")
   end
 
   

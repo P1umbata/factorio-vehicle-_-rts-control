@@ -6,8 +6,6 @@ if script.mod_name ~= "autodrive" then
 end
 
 
-AD.entered_file()
-
 
 
 storage.player_settings = storage.player_settings or {}
@@ -19,11 +17,8 @@ for player, settings in pairs(storage.player_settings) do
   for setting, s in pairs(settings) do
     if setting == remove_this then
       storage.player_settings[player][setting] = nil
-      AD.writeDebug("Removed setting \"%s\" from settings of player %s!", {remove_this, player})
     end
   end
 end
 
 
-
-AD.entered_file("leave")

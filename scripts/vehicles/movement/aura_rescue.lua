@@ -573,8 +573,4 @@ function AuraRescue.release_rescue_slot(vehicle, state)
   AuraRescue.finish_rescue(vehicle, state)
 end
 
-function AuraRescue.update_rescue_slots()
-  
-end
-
 return AuraRescue

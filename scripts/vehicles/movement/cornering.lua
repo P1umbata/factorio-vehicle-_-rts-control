@@ -67,7 +67,6 @@ return function(common_vehicle)
     local min_ahead_limit = speed_max
 
     
-    local pdata = (common_vehicle.master_get_prototype_data and common_vehicle.master_get_prototype_data(vehicle, state))
     local hull_half = (pdata and (pdata.height or pdata.size) and ((pdata.height or pdata.size) * 0.5)) or 1.5
 
     local function get_wpt_margin(wpt)

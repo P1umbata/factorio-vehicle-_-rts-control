@@ -5,13 +5,42 @@ return function(driving)
   local convoy = {}
   driving.convoy = convoy
 
+  convoy.has_path_flag = function(state, flag_key)
+    local path = state and state.path
+    if not path then return false end
+    local n = #path
+    if n == 0 then return false end
+
+    local cache = state._path_flag_cache
+    if cache and cache.ref == path and cache[flag_key] ~= nil then
+      local cached_val = cache[flag_key]
+      if (not cached_val and n <= cache.len) or (n == cache.len and path[1] == cache.first) then
+        return cached_val
+      end
+    end
+
+    local found = false
+    for i = 1, n do
+      local pt = path[i]
+      if pt and pt[flag_key] then
+        found = true
+        break
+      end
+    end
+
+    if not cache or cache.ref ~= path or n ~= cache.len or path[1] ~= cache.first then
+      cache = { ref = path, len = n, first = path[1] }
+      state._path_flag_cache = cache
+    end
+    cache[flag_key] = found
+    return found
+  end
+
   
   require("scripts.driving.convoy.formation")(convoy)
   require("scripts.driving.convoy.routing")(convoy)
   require("scripts.driving.convoy.turnstile")(convoy)
   require("scripts.driving.convoy.overtake")(convoy)
-  require("scripts.driving.convoy.speed_control")(convoy)
-  require("scripts.driving.convoy.cruise_control")(convoy)
 
   
   
@@ -30,17 +59,7 @@ return function(driving)
                             or state.is_patrol or state.is_queue_order
       if not has_active_queue then
         
-        local has_throat_out = false
-        if state.path then
-          for _, pt in ipairs(state.path) do
-            if pt.is_throat_out then
-              has_throat_out = true
-              break
-            end
-          end
-        end
-        
-        if not has_throat_out and (state.departed and (game.tick - state.departed) > 60) then
+        if (state.departed and (game.tick - state.departed) > 60) and not convoy.has_path_flag(state, "is_throat_out") then
           state.drive_mode = "goto_point"
           state.convoy_id = nil
           state.convoy_status = nil

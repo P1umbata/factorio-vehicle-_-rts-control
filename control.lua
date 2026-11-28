@@ -3,7 +3,6 @@ log("Entered file control.lua!")
 AD = require(string.format("__%s__/common", script.mod_name))
 
 
-
 AUTODRIVE_NAME = AD.modName
 GCKI_NAME = "GCKI"
 
@@ -23,12 +22,7 @@ NULLIUS         = script.active_mods["nullius"] and true or false
 SHORTCUTS       = script.active_mods["Shortcuts-ick"] and true or false
 
 BP_SANDBOXES    = script.active_mods["blueprint-sandboxes"] and true or false
-TANK_WOODCUTTING= script.active_mods["SchallTankWoodcutting-autodrive-fix"] and
-                    true or false
-
 HAVE_QUALITY = script.active_mods["quality"] and true or false
-
-
 
 mod = storage
 
@@ -86,11 +80,9 @@ AD_gui                                = require(root..'scripts.gui')
 AD_gui_names                          = require(root..'scripts.gui.element_names')
 
 
-
 AD_gui_vehicles                       = require(root..'scripts.gui.vehicles.main')
 AD_gui_vehicles_map                   = require(root..'scripts.gui.map')
 AD_gui_vehicles_camera                = require(root..'scripts.gui.camera')
-
 
 
 
@@ -132,13 +124,9 @@ TICKS.WAIT_FOR_CHUNK_MSG_DELAY    = 600
 
 
 
-
 SPEED_CAP                         = 150
 
-
-
 local function registered_msg(event)
-  AD.writeDebug("Registered event \"%s\".", {event})
 end
 
 
@@ -180,11 +168,11 @@ AD_event_lists = {
     
     not GCKI and "on_entity_color_changed" or nil,
     
-    "on_entity_damaged",
-    
     not GCKI and "on_entity_renamed" or nil,
     "on_object_destroyed",
     "on_spider_command_completed",
+    "on_equipment_inserted",
+    "on_equipment_removed",
   },
 
   force_events = {
@@ -199,8 +187,6 @@ AD_event_lists = {
     "on_research_reversed",
     
   },
-
-
 
   
   gui_events = {
@@ -251,7 +237,11 @@ AD_event_lists = {
   },
 
   misc_filterable_events = {
-    
+    on_entity_damaged = {
+      { filter = "type", type = "car" },
+      { filter = "type", type = "spider-vehicle", mode = "or" },
+      { filter = "damage-type", type = "impact", mode = "or" },
+    },
   },
 
   custom_events_other_mods = {
@@ -267,8 +257,6 @@ AD_event_lists = {
       }) or nil,
   },
 }
-
-
 
 
 
@@ -326,7 +314,6 @@ AD_custom_input_lists = {
 
 
 
-
 local tick_list = {
   
   TICKS.CLEANUP_VEHICLES_INTERVAL,
@@ -364,7 +351,6 @@ registered_msg("on_runtime_mod_setting_changed")
 
 
 for p, player_event in pairs(AD_event_lists.player_events) do
-  AD.show(p, player_event)
   if player_event then
     script.on_event(events[player_event], AD_events[player_event])
     registered_msg(player_event)
@@ -376,9 +362,7 @@ end
 
 
 
-
 for ve, vehicle_event in pairs(AD_event_lists.filterable_vehicle_events) do
-  AD.show(ve, vehicle_event)
   if vehicle_event then
     script.on_event(events[vehicle_event], AD_events[vehicle_event])
     registered_msg(vehicle_event)
@@ -393,12 +377,10 @@ end
       
     
   
-
 
 
 
 for ve, vehicle_event in pairs(AD_event_lists.unfilterable_vehicle_events) do
-AD.show(ve, vehicle_event)
   
   
   if vehicle_event then
@@ -406,13 +388,11 @@ AD.show(ve, vehicle_event)
     registered_msg(vehicle_event)
   end
 end
-
 
 
 
 
 for fe, force_event in pairs(AD_event_lists.force_events) do
-  AD.show(fe, force_event)
   if force_event then
     script.on_event(events[force_event], AD_events[force_event])
     registered_msg(force_event)
@@ -422,15 +402,12 @@ end
 
 
 
-
 for te, tech_event in pairs(AD_event_lists.tech_events) do
-  AD.show(te, tech_event)
   if tech_event then
     script.on_event(events[tech_event], AD_events[tech_event])
     registered_msg(tech_event)
   end
 end
-
 
 
 
@@ -446,10 +423,8 @@ end
 
 
 
-
   
   
-
 
 
 
@@ -459,7 +434,6 @@ for event, event_filters in pairs(AD_event_lists.misc_filterable_events) do
   script.on_event(events[event], AD_events[event], event_filters)
   registered_msg(event)
 end
-
 
 
 
@@ -474,10 +448,7 @@ end
 
 
 
-
 local log_event_data = function(event)
-  AD.entered_event(event)
-  AD.entered_event(event, "leave")
 end
 
 local log_events = {
@@ -490,10 +461,8 @@ local log_events = {
 for l, log_event in pairs(log_events) do
   if log_event then
     script.on_event(events[log_event], log_event_data)
-    AD.show("Registered event ", log_event)
   end
 end
-
 
 
 
@@ -510,7 +479,6 @@ do
       mods = true,
       commands = true,
     }
-  AD.show("allowed_vars", allowed_vars)
     setmetatable(_ENV, {
       __newindex  = function(self, key, value)    
         error('\n\n[ER Global Lock] Forbidden global *write*:\n' ..
@@ -526,5 +494,4 @@ do
 end
 
 
-AD.entered_file("leave")
 return

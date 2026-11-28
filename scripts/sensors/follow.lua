@@ -1,4 +1,3 @@
-AD.entered_file()
 
 local follow_shadow = require("scripts.sensors.follow_shadow")
 
@@ -1166,16 +1165,13 @@ end
 
 
 follow_sensor.check_follow = function(state)
-  AD.entered_function({state})
 
   if not state then
-    AD.entered_function(AD.EMPTY_TAB, "leave", "no state")
     return
   end
 
   local vehicle = state.entity
   if not (vehicle and vehicle.valid) then
-    AD.entered_function(AD.EMPTY_TAB, "leave", "no valid vehicle")
     return
   end
 
@@ -1226,7 +1222,6 @@ follow_sensor.check_follow = function(state)
         state.drive_mode = nil
       end
       hold_escort_position()
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no valid leader vehicle")
       return
     end
 
@@ -1237,7 +1232,6 @@ follow_sensor.check_follow = function(state)
         state.drive_mode = nil
       end
       hold_escort_position()
-      AD.entered_function(AD.EMPTY_TAB, "leave", "different surface from leader vehicle")
       return
     end
 
@@ -1268,7 +1262,6 @@ follow_sensor.check_follow = function(state)
 
     if not is_leader_active then
       hold_escort_position()
-      AD.entered_function(AD.EMPTY_TAB, "leave", "commander vehicle idle: no player driver and not driving")
       return true
     end
 
@@ -1286,25 +1279,20 @@ follow_sensor.check_follow = function(state)
     player = AD.ascertain_player(state.follow)
     if not (player and player.valid) then
       state.follow = nil
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no valid player")
       return
     end
 
     char = player and player.character
     if not (char and char.valid) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "player has no character")
       return
     end
 
     if vehicle.surface ~= char.surface then
-      AD.writeDebug("Vehicle %s and player character %s are on different surfaces: removing follow mode!",
-                    {AD.argprint(vehicle), AD.argprint(player)})
       state.follow = nil
       hold_escort_position()
       if AD_gui and AD_gui.update_guis then
         AD_gui.update_guis(state)
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "different surface - cancelled follow")
       return
     end
 
@@ -1315,14 +1303,12 @@ follow_sensor.check_follow = function(state)
 
   
   if state.path_request then
-    AD.entered_function(AD.EMPTY_TAB, "leave", "requesting path")
     return
   end
 
   local p_data = player and mod.player_data and mod.player_data[player.index]
   local slot_data = calculate_escort_slot(player, vehicle, state, leader_veh)
   if not slot_data then
-    AD.entered_function(AD.EMPTY_TAB, "leave", "could not calculate slot")
     return
   end
   local v_pos = vehicle.position
@@ -1354,7 +1340,6 @@ follow_sensor.check_follow = function(state)
       state.path_request = nil
       state.is_shadow_following = true
       follow_shadow.drive(state, vehicle, leader_veh, slot_pos, slot_data)
-      AD.entered_function(AD.EMPTY_TAB, "leave", "shadow follower mode active")
       return true
     else
       
@@ -1370,7 +1355,6 @@ follow_sensor.check_follow = function(state)
     if not state.escort_active_move then
       if in_deadband then
         hold_escort_position()
-        AD.entered_function(AD.EMPTY_TAB, "leave", "resting inside deadband (far march)")
         return true
       else
         state.escort_active_move = true
@@ -1378,7 +1362,6 @@ follow_sensor.check_follow = function(state)
     else
       if (dist_to_slot <= 3.5 and in_deadband) or (dist_to_slot <= 2.0) then
         hold_escort_position()
-        AD.entered_function(AD.EMPTY_TAB, "leave", "reached slot, entering deadband rest (far march)")
         return true
       end
     end
@@ -1393,12 +1376,10 @@ follow_sensor.check_follow = function(state)
 
     if not slot_data.group_moving then
       hold_escort_position()
-      AD.entered_function(AD.EMPTY_TAB, "leave", "near formation: group resting")
       return true
     elseif is_at_slot and not (slot_data.player_speed and slot_data.player_speed > 0.005) and not (slot_data.is_leader_riding) then
       
       hold_escort_position()
-      AD.entered_function(AD.EMPTY_TAB, "leave", "near formation: reached slot, waiting for group")
       return true
     else
       state.escort_active_move = true
@@ -1477,20 +1458,17 @@ follow_sensor.check_follow = function(state)
       
       
       if traversed_ratio < 0.40 and goal_drift <= 30.0 then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "far march: driving on active route without repath")
         return true
       end
 
       
       if goal_drift <= 12.0 then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "far march: path goal within drift tolerance")
         return true
       end
     else
       
       local allowed_drift = 2.5
       if goal_drift <= allowed_drift then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "actively driving to slot without repath")
         return true
       end
     end
@@ -1548,14 +1526,11 @@ follow_sensor.check_follow = function(state)
     end
   end
 
-  AD.entered_function("leave")
   return true
 end
 
 follow_sensor.check_spider_following = function(state)
   return
 end
-
-AD.entered_file("leave")
 
 return follow_sensor

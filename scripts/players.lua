@@ -1,4 +1,3 @@
-AD.entered_file()
 
 local common_player = {}
 
@@ -12,7 +11,5 @@ require("scripts.players.cursor_icons")(common_player)
 require("scripts.players.cursor_selection_frames")(common_player)
 require("scripts.players.cursor")(common_player)
 require("scripts.players.quickbar")(common_player)
-
-AD.entered_file("leave")
 
 return common_player

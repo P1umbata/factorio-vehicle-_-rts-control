@@ -1,6 +1,5 @@
 
 
-AD.entered_file()
 
 local Layout = require("scripts.vehicle_groups.layout")
 local settings_data = require("scripts.gui.vehicles.settings_data")
@@ -392,6 +391,5 @@ return function(M)
   if M.player_vehicles then
     M.player_vehicles.formation_preview = formation_preview
   end
-  AD.entered_file("leave")
   return formation_preview
 end

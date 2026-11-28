@@ -6,8 +6,6 @@ if script.mod_name ~= "autodrive" then
 end
 
 
-AD.entered_file()
-
 
 
 local vehicle, inventory_type
@@ -24,9 +22,7 @@ for v_id, v_data in pairs(storage.vehicles or AD.EMPTY_TAB) do
       ammo    = vehicle.get_inventory(defines.inventory[inventory_type.."_ammo"]),
       trunk   = vehicle.get_inventory(defines.inventory[inventory_type.."_trunk"]),
     }
-    AD.writeDebug("Stored inventories of %s.", {AD.argprint(vehicle)})
   end
 end
 
 
-AD.entered_file("leave")

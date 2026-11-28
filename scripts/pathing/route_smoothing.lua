@@ -1,5 +1,4 @@
 return function(common_path)
-  AD.entered_file()
 
   
   local function is_mandatory_point(pt)
@@ -252,5 +251,4 @@ return function(common_path)
     return path
   end
 
-  AD.entered_file("leave")
 end

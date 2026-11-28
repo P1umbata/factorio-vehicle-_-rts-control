@@ -104,6 +104,7 @@ local function prepare_vehicle_order(v_item, is_loop, is_shift)
   local state = v_item.state
 
   state.is_driving = false
+  state.pending_stop = nil
   state.arrived = nil
   state.follow = nil
   if state.drive_mode == "follow_player" then

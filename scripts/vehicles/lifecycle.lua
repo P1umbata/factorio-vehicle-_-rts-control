@@ -26,7 +26,9 @@ return function(common_vehicle)
   common_vehicle.restore_base_friction = function(vehicle, state)
     if not (vehicle and vehicle.valid and vehicle.type == "car") then return end
     local base_f = common_vehicle.get_base_friction(vehicle, state)
-    pcall(function() vehicle.friction_modifier = base_f end)
+    if vehicle.friction_modifier ~= base_f then
+      vehicle.friction_modifier = base_f
+    end
   end
 
   
@@ -82,6 +84,8 @@ return function(common_vehicle)
     state.active_destination = nil
     state.arrived = nil
     state.departed = nil
+    state.exit_routed = nil
+    state.pending_stop = nil
     state.is_driving = false
     if not options.keep_follow then
       local had_follow = (state.follow_vehicle_id ~= nil or state.follow ~= nil)
@@ -259,9 +263,6 @@ return function(common_vehicle)
 
   
   common_vehicle.reset_vehicle = function(state, flags)
-    AD.entered_function({state, flags})
-    AD.assert(state, "table")
-    AD.assert(flags, {"table", "nil"}, "nil or table of flags")
 
     local keep_gui            = flags and flags.keep_gui
     local not_loading_vehicle = not (flags and flags.loading_vehicle)
@@ -269,7 +270,6 @@ return function(common_vehicle)
 
     if not (vehicle and vehicle.valid) then
       common_vehicle.remove_vehicle(state)
-      AD.entered_function(AD.EMPTY_TAB, "leave", "invalid vehicle")
       return
     end
 
@@ -348,23 +348,19 @@ return function(common_vehicle)
       AD_gui.gui_vehicle_publish(state)
     end
 
-    AD.entered_function("leave")
     return state
   end
 
   
   common_vehicle.update_vehicle_gui = function(vehicle, player)
-    AD.entered_function({vehicle, player})
 
     local state = common_vehicle.is_autodrive_vehicle(vehicle) and mod.vehicles[vehicle.unit_number]
     if not state then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "vehicle not controlled by Autodrive")
       return
     end
 
     player = AD.ascertain_player(player)
     if not (player and player.valid) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no player")
       return
     end
 
@@ -374,14 +370,10 @@ return function(common_vehicle)
       player.opened = nil
     end
 
-    AD.entered_function("leave")
   end
 
   
   common_vehicle.remove_vehicle = function(state, flags)
-    AD.entered_function({state, flags})
-    AD.assert(state, "table", "vehicle state")
-    AD.assert(flags, {"table", "nil"}, "table of flags or nil")
 
     local keep_color            = flags and flags.keep_color
     local keep_gui              = flags and flags.keep_gui
@@ -550,11 +542,9 @@ return function(common_vehicle)
       local f_data = mod.force_data[force_name]
       if f_data and f_data.vehicles then
         f_data.vehicles[state.id] = nil
-        AD.writeDebug("Removed vehicle from force_data!")
 
         if not next(f_data.vehicles) then
           f_data.vehicles = nil
-          AD.writeDebug("Removed mod.force_data[%s].vehicles!", {AD.enquote(force_name)})
         end
       end
     end
@@ -564,9 +554,7 @@ return function(common_vehicle)
       mod.vehicles[state.id] = nil
     end
 
-    if AD_events.helper.is_on_tick_needed and AD_events.helper.is_on_tick_needed() then
-      
-    else
+    if not (AD_events.helper.is_on_tick_needed and AD_events.helper.is_on_tick_needed()) then
       local keep_events = false
       for _, p_data in pairs(mod.player_data) do
         if p_data.show_on_camera then
@@ -584,7 +572,6 @@ return function(common_vehicle)
       AD_custom_input.helper.check_optional_events()
     end
 
-    AD.entered_function("leave")
   end
 
   
@@ -659,6 +646,7 @@ return function(common_vehicle)
     )
 
     local has_destination_goal = state and (
+      state.pending_stop ~= nil or
       is_hot_aura or
       (state.path and #state.path > 0) or
       state.is_driving or
@@ -738,7 +726,8 @@ return function(common_vehicle)
     end
 
     if state then
-      if (state.path and #state.path > 0)
+      if (state.pending_stop ~= nil)
+        or (state.path and #state.path > 0)
         or (state.goal ~= nil and not state.arrived)
         or state.is_driving
         or state.follow ~= nil

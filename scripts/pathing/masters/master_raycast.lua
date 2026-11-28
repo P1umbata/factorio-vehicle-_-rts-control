@@ -210,6 +210,59 @@ return function(common_path)
 
     local full_base_buf = base_buf or 1.0
     local cumulative_dist = 0
+    local collect_gates = (options and options.collect_gates) and true or false
+    local ignore_all_vehicles = (options and options.ignore_all_vehicles) and true or false
+    local filter_types = (not collect_gates and not is_spider and Collision.get_non_obstacle_filter_types)
+                      and Collision.get_non_obstacle_filter_types(ignore_all_vehicles)
+                      or nil
+
+    local same_group_set = nil
+    if state and not ignore_all_vehicles and not collect_gates then
+      if state.owner and mod.player_data and mod.player_data[state.owner] then
+        local p_data = mod.player_data[state.owner]
+        if p_data.last_selected_units then
+          same_group_set = same_group_set or {}
+          for uid in pairs(p_data.last_selected_units) do
+            same_group_set[uid] = true
+          end
+        end
+        if state.id and p_data.squads then
+          for _, sq in pairs(p_data.squads) do
+            if sq and sq[state.id] then
+              same_group_set = same_group_set or {}
+              for uid in pairs(sq) do
+                same_group_set[uid] = true
+              end
+            end
+          end
+        end
+      end
+      if state.launch_group_id and mod.group_launches then
+        local gdata = mod.group_launches[state.launch_group_id]
+        if gdata and gdata.queue then
+          same_group_set = same_group_set or {}
+          for _, q_item in ipairs(gdata.queue) do
+            if q_item.vehicle_id then
+              same_group_set[q_item.vehicle_id] = true
+            elseif q_item.sv and q_item.sv.vehicle and q_item.sv.vehicle.valid then
+              same_group_set[q_item.sv.vehicle.unit_number] = true
+            end
+          end
+        end
+      end
+      if state.convoy_id and mod.active_convoys then
+        local cdata = mod.active_convoys[state.convoy_id]
+        if cdata and cdata.vehicles then
+          same_group_set = same_group_set or {}
+          for _, cv in ipairs(cdata.vehicles) do
+            local cv_uid = (type(cv) == "table" and ((cv.entity and cv.entity.valid and cv.entity.unit_number) or cv.unit_number or cv.id)) or (type(cv) == "number" and cv)
+            if cv_uid then
+              same_group_set[cv_uid] = true
+            end
+          end
+        end
+      end
+    end
 
     
     for i = 1, #path - 1 do
@@ -230,15 +283,23 @@ return function(common_path)
 
         
         local segment_colliders = nil
-        if options and options.collect_gates then
+        if collect_gates then
           segment_colliders = surface.find_entities_filtered{
             area = { { seg_min_x, seg_min_y }, { seg_max_x, seg_max_y } },
             type = "gate"
           }
-        elseif not (mtype == "spider" or vehicle.type == "spider-vehicle") then
-          segment_colliders = surface.find_entities_filtered{
-            area = { { seg_min_x, seg_min_y }, { seg_max_x, seg_max_y } }
-          }
+        elseif not is_spider then
+          if filter_types and #filter_types > 0 then
+            segment_colliders = surface.find_entities_filtered{
+              area = { { seg_min_x, seg_min_y }, { seg_max_x, seg_max_y } },
+              type = filter_types,
+              invert = true,
+            }
+          else
+            segment_colliders = surface.find_entities_filtered{
+              area = { { seg_min_x, seg_min_y }, { seg_max_x, seg_max_y } }
+            }
+          end
         end
 
         local ux = dx / dist
@@ -330,45 +391,8 @@ return function(common_path)
                     end
 
                     
-                    if not is_same_group_vehicle and state and state.owner and mod.player_data and mod.player_data[state.owner] then
-                      local p_data = mod.player_data[state.owner]
-                      if p_data.last_selected_units and p_data.last_selected_units[ent_uid] then
-                        is_same_group_vehicle = true
-                      elseif p_data.squads then
-                        for _, sq in pairs(p_data.squads) do
-                          if sq and sq[ent_uid] and (state.id and sq[state.id]) then
-                            is_same_group_vehicle = true
-                            break
-                          end
-                        end
-                      end
-                    end
-
-                    
-                    if not is_same_group_vehicle and state and state.launch_group_id and mod.group_launches and ent_uid then
-                      local gdata = mod.group_launches[state.launch_group_id]
-                      if gdata and gdata.queue then
-                        for _, q_item in ipairs(gdata.queue) do
-                          if q_item.vehicle_id == ent_uid or (q_item.sv and q_item.sv.vehicle and q_item.sv.vehicle.valid and q_item.sv.vehicle.unit_number == ent_uid) then
-                            is_same_group_vehicle = true
-                            break
-                          end
-                        end
-                      end
-                    end
-
-                    
-                    if not is_same_group_vehicle and state and state.convoy_id and mod.active_convoys and ent_uid then
-                      local cdata = mod.active_convoys[state.convoy_id]
-                      if cdata and cdata.vehicles then
-                        for _, cv in ipairs(cdata.vehicles) do
-                          local cv_uid = (type(cv) == "table" and ((cv.entity and cv.entity.valid and cv.entity.unit_number) or cv.unit_number or cv.id)) or (type(cv) == "number" and cv)
-                          if cv_uid == ent_uid then
-                            is_same_group_vehicle = true
-                            break
-                          end
-                        end
-                      end
+                    if not is_same_group_vehicle and same_group_set and ent_uid and same_group_set[ent_uid] then
+                      is_same_group_vehicle = true
                     end
                   end
                 end
@@ -496,12 +520,11 @@ return function(common_path)
           local w_seg_min_y = (p1.y < p2.y and p1.y or p2.y) - water_clearance_r
           local w_seg_max_y = (p1.y > p2.y and p1.y or p2.y) + water_clearance_r
 
-          local ok, w_count = pcall(function()
-            return surface.count_tiles_filtered{
-              area = { { w_seg_min_x, w_seg_min_y }, { w_seg_max_x, w_seg_max_y } },
-              collision_mask = "water_tile"
-            }
-          end)
+          local ok, w_count = pcall(surface.count_tiles_filtered, {
+            area = { { w_seg_min_x, w_seg_min_y }, { w_seg_max_x, w_seg_max_y } },
+            collision_mask = "water_tile",
+            limit = 1
+          })
           if ok and w_count == 0 then
             
             if is_impassable_tile(surface, p1.x, p1.y) or is_impassable_tile(surface, p2.x, p2.y) then
@@ -519,12 +542,11 @@ return function(common_path)
           local g_seg_min_y = (p1.y < p2.y and p1.y or p2.y) - land_clearance_r
           local g_seg_max_y = (p1.y > p2.y and p1.y or p2.y) + land_clearance_r
 
-          local ok, g_count = pcall(function()
-            return surface.count_tiles_filtered{
-              area = { { g_seg_min_x, g_seg_min_y }, { g_seg_max_x, g_seg_max_y } },
-              collision_mask = "ground_tile"
-            }
-          end)
+          local ok, g_count = pcall(surface.count_tiles_filtered, {
+            area = { { g_seg_min_x, g_seg_min_y }, { g_seg_max_x, g_seg_max_y } },
+            collision_mask = "ground_tile",
+            limit = 1
+          })
           if ok and g_count == 0 then
             
             if is_impassable_tile(surface, p1.x, p1.y) or is_impassable_tile(surface, p2.x, p2.y) then

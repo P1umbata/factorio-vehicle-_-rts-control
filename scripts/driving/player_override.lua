@@ -52,6 +52,7 @@ return function(driving)
                             (is_walking == true)
 
       if is_wasd_input then
+        state.pending_stop = nil
         state.has_player_driver = true
         if vehicle.autopilot_destination then
           vehicle.autopilot_destination = nil
@@ -60,7 +61,6 @@ return function(driving)
           AD_path.remove_path(state, {"AUTODRIVE-messages.player-driving"}, { brake = false })
         end
         if not is_commander then
-          AD.writeDebug("Player hijacked control of spidertron %s via WASD/walking input!", {AD.argprint(vehicle)})
           AD_vehicle.remove_vehicle(state, { player_override = true })
         end
         return true
@@ -81,16 +81,16 @@ return function(driving)
                                    state.is_awaiting_engine_path or state.is_awaiting_extension_path or
                                    state.is_patrol or state.loop_waypoints or state.follow or
                                    state.follow_vehicle_id or state.rescue_target or (state.stuck_ticks and state.stuck_ticks > 0) or
-                                   (state.convoy_id ~= nil)
+                                   (state.convoy_id ~= nil) or (state.pending_stop ~= nil)
 
       if has_active_autopilot then
         
         local is_takeover = (dir ~= defines.riding.direction.straight)
         if is_takeover then
+          state.pending_stop = nil
           if vehicle and vehicle.valid and vehicle.type == "car" and AD_vehicle and AD_vehicle.restore_base_friction then
             AD_vehicle.restore_base_friction(vehicle, state)
           end
-          AD.writeDebug("Player steered/accelerated %s: cancelling autopilot!", {AD.argprint(vehicle)})
           AD_path.remove_path(state, {"AUTODRIVE-messages.player-driving"}, { brake = false })
           if is_commander then
             state.has_player_driver = true
@@ -104,6 +104,7 @@ return function(driving)
         local speed = math.abs(vehicle.speed or 0)
         local is_wasd = (accel ~= defines.riding.acceleration.nothing) or (dir ~= defines.riding.direction.straight)
         if is_wasd then
+          state.pending_stop = nil
           if vehicle and vehicle.valid and vehicle.type == "car" and AD_vehicle and AD_vehicle.restore_base_friction then
             AD_vehicle.restore_base_friction(vehicle, state)
           end
@@ -113,7 +114,6 @@ return function(driving)
           end
           local is_heli = AD_vehicle and AD_vehicle.is_helicopter_entity and AD_vehicle.is_helicopter_entity(vehicle)
           if speed < 0.01 or is_heli then
-            AD.writeDebug("Player used WASD on idle %s: removing vehicle from mod.vehicles!", {AD.argprint(vehicle)})
             AD_path.remove_path(state, {"AUTODRIVE-messages.player-driving"}, { brake = false })
             AD_vehicle.remove_vehicle(state, { player_override = true })
             return true

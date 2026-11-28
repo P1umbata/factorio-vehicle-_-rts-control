@@ -39,12 +39,6 @@ return function(common_vehicle)
   
   common_vehicle.store_orig_color = function(vehicle, color, mod_name, flags)
     if not is_recolor_enabled() then return end
-    AD.entered_function({vehicle, color, mod_name, flags})
-
-    AD.assert(vehicle, "LuaEntity", "vehicle")
-    AD.assert(color, {"table", "string", "nil"}, "table, string, or nil")
-    AD.assert(mod_name, {"table", "string", "nil"}, "table, string, or nil")
-    AD.assert(flags, {"table", "nil"}, "table or nil")
 
     local c = AD.ascertain_color(color)
     color, mod_name = AD.swap_args(color, mod_name, color and not c)
@@ -54,24 +48,17 @@ return function(common_vehicle)
       local v_id = vehicle.unit_number
       local state = mod.vehicles and mod.vehicles[v_id]
       if is_under_mod_control(state, v_id) and not color then
-        AD.entered_function("leave", "vehicle is under mod control, ignoring")
         return
       end
       if mod.vehicles_orig_color[v_id] and not color then
-        AD.entered_function("leave", "already stored")
         return
       end
-      AD.writeDebugNewBlock("Storing %s color as original!",
-                            {color and "passed-on" or "current vehicle"})
       mod.vehicles_orig_color[vehicle.unit_number] = {
         entity = vehicle,
         color = color or vehicle.color,
       }
-    else
-      AD.writeDebug("%s is not an Autodrive vehicle!", {AD.argprint(vehicle)})
-    end
+end
 
-    AD.entered_function("leave")
   end
 
   
@@ -79,39 +66,25 @@ return function(common_vehicle)
   
   common_vehicle.mark_for_color_change = function(vehicle, new_color, mod_name)
     if not is_recolor_enabled() then return end
-    AD.entered_function({vehicle, new_color, mod_name})
-
-    AD.assert(vehicle, "LuaEntity", "vehicle")
-    AD.assert(new_color, "table", "color")
-    AD.assert(mod_name, {"string", "nil"}, "name of calling mod or nil")
 
     mod.expect_color_change = mod.expect_color_change or {}
     mod.expect_color_change[vehicle.unit_number] = new_color
-    AD.writeDebug("Marked %s for color change!", {AD.argprint(vehicle)})
 
-    AD.entered_function("leave")
   end
 
   common_vehicle.unmark_color_change = function(vehicle)
-    AD.entered_function({vehicle})
-
-    AD.assert(vehicle, "LuaEntity", "vehicle")
 
     if not mod.expect_color_change then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "not expecting color changes")
       return
     end
 
     if mod.expect_color_change[vehicle.unit_number] then
       mod.expect_color_change[vehicle.unit_number] = nil
-      AD.writeDebug("Removed mark for color change of %s!", {AD.argprint(vehicle)})
     end
     if not next(mod.expect_color_change) then
       mod.expect_color_change = nil
-      AD.writeDebug("Removed mod.expect_color_change!")
     end
 
-    AD.entered_function("leave")
   end
 
   
@@ -121,11 +94,7 @@ return function(common_vehicle)
     if not is_recolor_enabled() then return end
     if not color then return end
     if AD.compare_colors(color, vehicle.color) then
-      AD.writeDebug("%s already has the correct color!", {AD.argprint(vehicle)})
       return
-    end
-    if color_msg then
-      AD.writeDebug(color_msg)
     end
     common_vehicle.mark_for_color_change(vehicle, color)
     vehicle.color = color
@@ -148,13 +117,8 @@ return function(common_vehicle)
 
   common_vehicle.reset_color = function(vehicle, occupants, flags)
     if not is_recolor_enabled() then return end
-    AD.entered_function({vehicle, occupants, flags})
 
-    if not (vehicle and vehicle.valid) then
-      AD.arg_err(vehicle, "vehicle")
-    end
     if common_vehicle.is_autodrive_vehicle and not common_vehicle.is_autodrive_vehicle(vehicle) then
-      AD.entered_function({}, "leave", "not an autodrive vehicle")
       return
     end
     local v_id = vehicle.unit_number
@@ -162,7 +126,6 @@ return function(common_vehicle)
 
     
     if not is_under_mod_control(state, v_id) then
-      AD.entered_function({}, "leave", "not under mod control, preserving default color")
       return
     end
 
@@ -178,13 +141,11 @@ return function(common_vehicle)
     local is_real_driver = d and d.valid and not AD.is_dummy(d)
     local is_real_passenger = p and p.valid and not AD.is_dummy(p)
     if is_real_driver or is_real_passenger then
-      AD.entered_function({}, "leave", "can't set vehicle color: occupied by player")
       return
     end
 
     local color_msg = "Vehicle color enforced: using black color!"
     paint_vehicle(vehicle, state, occupants, AD.colors.selected or {r = 0.05, g = 0.05, b = 0.05, a = 1.0}, color_msg)
 
-    AD.entered_function("leave")
   end
 end

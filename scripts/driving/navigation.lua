@@ -135,10 +135,6 @@ return function(driving)
       if not state.is_spider then
         AD_vehicle.brake(state, {allow_other_direction = true})
       end
-      if AD.is_debug then
-        AD.writeDebug("Vehicle %s reached rescue spot! Requesting engine detour path to original goal {%s, %s}!",
-                      {state.id, main_goal.x, main_goal.y})
-      end
       
       local bbox = AD_path and AD_path.master_get_expanded_bounding_box and AD_path.master_get_expanded_bounding_box(vehicle, state)
       AD_path.request_path(state, bbox)
@@ -165,16 +161,20 @@ return function(driving)
     state.has_reached_final_segment = nil
     
     if state.drive_mode ~= "convoy" and effective_goal and dist_to_goal > goal_radius and not reached_end then
-      if AD.is_debug then
-        AD.writeDebug("Path ended early, but vehicle is not at destination (dist=%.1f > %.1f). Retrying path!",
-                      {dist_to_goal, goal_radius})
-      end
       state.path = nil
       
       state.repath_after_tick = game.tick + 30
       if not state.is_spider then
         AD_vehicle.brake(state)
       end
+      return true
+    end
+
+    if state.drive_mode == "convoy" and state.convoy_status == "dispersing" and effective_goal and dist_to_goal > goal_radius and not state.exit_routed then
+      state.exit_routed = true
+      state.goal = effective_goal
+      local bbox = AD_path and AD_path.master_get_expanded_bounding_box and AD_path.master_get_expanded_bounding_box(vehicle, state)
+      AD_path.request_path(state, bbox)
       return true
     end
 
@@ -196,9 +196,6 @@ return function(driving)
       end
     end
 
-    if AD.is_debug then
-      AD.writeDebugNewBlock("%s has arrived at its destination!", {AD.argprint(vehicle)})
-    end
     
     AD_vehicle.notify(state, {"AUTODRIVE-messages.arrived"})
     
@@ -260,17 +257,11 @@ return function(driving)
     local is_following_player = state.follow or state.follow_vehicle_id or (state.escort_followers and next(state.escort_followers) ~= nil) or (is_spider and vehicle.follow_target)
 
     if is_following_player then
-      if AD.is_debug then
-        AD.writeDebug("Vehicle is following player! Preserving in active vehicles list.")
-      end
       
       state = AD_vehicle.reset_vehicle(state, {keep_passenger = true, keep_dummy = true, keep_follow = true}) or state
     elseif state.drive_mode == "convoy" then
       
       if state.is_patrol or (state.patrol_spots and #state.patrol_spots >= 2) then
-        if AD.is_debug then
-          AD.writeDebug("Convoy vehicle %s reached patrol waypoint! Continuing patrol convoy.", {state.id})
-        end
         
         if AD_driving and AD_driving.convoy and AD_driving.convoy.handle_convoy_arrival then
           AD_driving.convoy.handle_convoy_arrival(state, vehicle)
@@ -279,9 +270,6 @@ return function(driving)
         state.arrived = nil
         state.cleanup_after_tick = nil
       else
-        if AD.is_debug then
-          AD.writeDebug("Convoy vehicle arrived at destination slot!")
-        end
         local c_id = state.convoy_id
         
         if AD_driving and AD_driving.convoy and AD_driving.convoy.handle_convoy_arrival then
@@ -354,15 +342,9 @@ return function(driving)
         end
       end
     elseif state.is_patrol then
-      if AD.is_debug then
-        AD.writeDebug("Vehicle is in patrol loop! Preserving in active vehicles list.")
-      end
       
       state.is_driving = true
     else
-      if AD.is_debug then
-        AD.writeDebug("Individual vehicle arrived at destination! Scheduling removal after 60 seconds.")
-      end
       
       local is_heli = AD_vehicle and AD_vehicle.is_helicopter_entity and AD_vehicle.is_helicopter_entity(vehicle)
       local idle_ticks = is_heli and 600 or 60
@@ -493,19 +475,41 @@ return function(driving)
         
         if not cache or cache.tick < game.tick - 30 then
           local slowest = speed_max
-          
-          for _, v_state in pairs(mod.vehicles or {}) do
+          local vehicles = mod.vehicles or {}
+          local function check_member_speed(v_state)
             if v_state and v_state.entity and v_state.entity.valid then
-              local match = false
-              if is_escort then
-                match = (state.follow_vehicle_id and v_state.follow_vehicle_id == state.follow_vehicle_id) or (state.follow and v_state.follow == state.follow)
-              else
-                match = (v_state.convoy_id and v_state.convoy_id == group_key) or (v_state.group == group_key)
+              local v_speed = AD_vehicle.get_max_speed(v_state.entity)
+              if v_speed and v_speed < slowest then slowest = v_speed end
+            end
+          end
+
+          local cdata = (not is_escort) and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id]
+          local leader_state = is_escort and state.follow_vehicle_id and vehicles[state.follow_vehicle_id]
+          local followers = leader_state and leader_state.escort_followers
+
+          if cdata and cdata.vehicles then
+            for _, cv in ipairs(cdata.vehicles) do
+              local vid = type(cv) == "table" and ((cv.entity and cv.entity.unit_number) or cv.id or cv.unit_number) or cv
+              if vid then check_member_speed(vehicles[vid]) end
+            end
+          elseif followers then
+            for fid in pairs(followers) do
+              local v_state = vehicles[fid]
+              if v_state and v_state.follow_vehicle_id == state.follow_vehicle_id then
+                check_member_speed(v_state)
               end
-              
-              if match then
-                local v_speed = AD_vehicle.get_max_speed(v_state.entity)
-                if v_speed and v_speed < slowest then slowest = v_speed end
+            end
+          else
+            
+            for _, v_state in pairs(vehicles) do
+              if v_state then
+                local match = false
+                if is_escort then
+                  match = (state.follow_vehicle_id and v_state.follow_vehicle_id == state.follow_vehicle_id) or (state.follow and v_state.follow == state.follow)
+                else
+                  match = (v_state.convoy_id and v_state.convoy_id == group_key) or (v_state.group == group_key)
+                end
+                if match then check_member_speed(v_state) end
               end
             end
           end
@@ -532,9 +536,6 @@ return function(driving)
 
     
     if speed_max == 0 or not has_fuel then
-      if AD.is_debug then
-        AD.writeDebug("Vehicle has no fuel or max speed is 0!")
-      end
       
       AD_vehicle.notify(state, {"AUTODRIVE-messages.no-fuel"})
       AD_vehicle.mark_stop_moving(vehicle)
@@ -556,88 +557,100 @@ return function(driving)
     end
 
     
+    local is_final_approach = (not state.is_patrol)
+                           and (not state.order_queue or #state.order_queue == 0)
+    local fixed_lookahead = (not state.is_taking_off and (state.is_patrol or is_final_approach))
+      and ((driving.master_get_fixed_lookahead_distance and driving.master_get_fixed_lookahead_distance(vehicle, state)) or 15.0)
+      or nil
+    local brake_scan_limit = fixed_lookahead and (fixed_lookahead + 6.0) or nil
+
+    
     local wait_target_wpt = nil
     local dist_to_wait_wpt = nil
-    if state.is_patrol and state.path and #state.path > 0 then
+    if state.is_patrol and brake_scan_limit then
       local waypoints = state.loop_waypoints or state.patrol_spots
-      local cdata = nil
-      if state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id] then
-        cdata = mod.active_convoys[state.convoy_id]
+      local cdata = (state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys) and mod.active_convoys[state.convoy_id]
+      if cdata then
         waypoints = cdata.patrol_targets or waypoints
       end
       local container = cdata or state
 
+      local path = state.path
+      if path and #path > 0 then
+        local v_pos = vehicle.position
+        local prev_x, prev_y = v_pos.x, v_pos.y
+        local cum_d = 0.0
+        for i = 1, #path do
+          local pt = path[i]
+          local pt_pos = pt and (pt.position or pt)
+          if pt_pos and pt_pos.x and pt_pos.y then
+            local dx = pt_pos.x - prev_x
+            local dy = pt_pos.y - prev_y
+            cum_d = cum_d + math.sqrt(dx * dx + dy * dy)
+            prev_x, prev_y = pt_pos.x, pt_pos.y
+            if cum_d > brake_scan_limit then
+              break
+            end
+          end
+          if pt and (pt.is_loop_waypoint or pt.waypoint_id or pt.waypoint_idx or pt.target_idx) then
+            local cur_wpt = resolve_waypoint(container, pt.waypoint_id, pt.waypoint_idx or pt.target_idx or state.loop_index or 1, waypoints) or pt
+            if cur_wpt and cur_wpt.wait_seconds and cur_wpt.wait_seconds > 0 then
+              wait_target_wpt = cur_wpt
+              dist_to_wait_wpt = cum_d
+              break
+            end
+          end
+        end
+      end
+
       
-      for i = 1, #state.path do
-        local pt = state.path[i]
-        if pt and (pt.is_loop_waypoint or pt.waypoint_id or pt.waypoint_idx or pt.target_idx) then
-          local cur_wpt = resolve_waypoint(container, pt.waypoint_id, pt.waypoint_idx or pt.target_idx or state.loop_index or 1, waypoints) or pt
-          if cur_wpt and cur_wpt.wait_seconds and cur_wpt.wait_seconds > 0 then
+      if not wait_target_wpt then
+        local cur_wpt = resolve_waypoint(container, state.target_waypoint_id, state.loop_index or 1, waypoints)
+        if cur_wpt and cur_wpt.wait_seconds and cur_wpt.wait_seconds > 0 then
+          local straight_w = safe_distance(vehicle.position, cur_wpt) or 0
+          if straight_w <= brake_scan_limit then
             wait_target_wpt = cur_wpt
-            
-            dist_to_wait_wpt = driving.master_calculate_path_distance and driving.master_calculate_path_distance(vehicle.position, state.path, pt)
-                            or safe_distance(vehicle.position, cur_wpt)
-            break
+            dist_to_wait_wpt = driving.master_calculate_path_distance
+                           and driving.master_calculate_path_distance(vehicle.position, path, cur_wpt, brake_scan_limit)
+                            or straight_w
           end
         end
       end
     end
 
     
-    if not wait_target_wpt and state.is_patrol then
-      local waypoints = state.loop_waypoints or state.patrol_spots
-      local cdata = nil
-      if state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id] then
-        cdata = mod.active_convoys[state.convoy_id]
-        waypoints = cdata.patrol_targets or waypoints
-      end
-      local container = cdata or state
-      local cur_wpt = resolve_waypoint(container, state.target_waypoint_id, state.loop_index or 1, waypoints)
-      if cur_wpt and cur_wpt.wait_seconds and cur_wpt.wait_seconds > 0 then
-        wait_target_wpt = cur_wpt
-        dist_to_wait_wpt = driving.master_calculate_path_distance and driving.master_calculate_path_distance(vehicle.position, state.path, cur_wpt)
-                        or safe_distance(vehicle.position, cur_wpt)
-      end
-    end
-
-    
     local is_approaching_wait_wpt = (wait_target_wpt ~= nil)
-    
-    local is_final_approach = (not state.is_patrol)
-                           and (not state.order_queue or #state.order_queue == 0)
     local is_actively_braking = false
     
-    
-    if not state.is_taking_off and (is_final_approach or is_approaching_wait_wpt) and (effective_goal or wait_target_wpt) then
-      local target_pt = is_approaching_wait_wpt and wait_target_wpt or effective_goal
-      local dist_to_tgt = (is_approaching_wait_wpt and dist_to_wait_wpt)
-                       or (driving.master_calculate_path_distance and driving.master_calculate_path_distance(vehicle.position, state.path, target_pt))
-                       or (safe_distance(vehicle.position, target_pt) or 0)
-      local cur_v_spd = math.abs(vehicle.speed or 0)
-      local is_raven = vehicle.name and (vehicle.name:find("raven2") ~= nil)
-      local target_end_spd = is_raven and ((settings and settings.global and settings.global["raven2-liftoff-speed"] and settings.global["raven2-liftoff-speed"].value / 215.0) or (50.0 / 215.0)) or 0.0
-      
-      local fixed_lookahead = driving.master_get_fixed_lookahead_distance and driving.master_get_fixed_lookahead_distance(vehicle, state)
-      local v_decel, in_braking_zone = driving.master_calculate_deceleration_limit(vehicle, cur_v_spd, dist_to_tgt, target_end_spd, 0.0, state, fixed_lookahead)
-      if in_braking_zone and v_decel and (v_decel < speed or dist_to_tgt <= 3.0) then
-        is_actively_braking = true
-        state.dist_to_stop_target = dist_to_tgt
-        
-        local min_floor = (mtype ~= "flying" and not is_raven) and (5.0 / 216.0) or target_end_spd
-        local arrival_limit = math.max(min_floor, v_decel)
-        speed = math.min(speed, arrival_limit)
+    if not state.is_taking_off and brake_scan_limit and (is_final_approach or is_approaching_wait_wpt) and (effective_goal or wait_target_wpt) then
+      if is_approaching_wait_wpt or dist_to_goal <= brake_scan_limit then
+        local target_pt = is_approaching_wait_wpt and wait_target_wpt or effective_goal
+        local dist_to_tgt = (is_approaching_wait_wpt and dist_to_wait_wpt)
+                         or (driving.master_calculate_path_distance and driving.master_calculate_path_distance(vehicle.position, state.path, target_pt, brake_scan_limit))
+                         or dist_to_goal
+        local cur_v_spd = math.abs(vehicle.speed or 0)
+        local is_raven = vehicle.name and (vehicle.name:find("raven2") ~= nil)
+        local target_end_spd = is_raven and ((settings and settings.global and settings.global["raven2-liftoff-speed"] and settings.global["raven2-liftoff-speed"].value / 215.0) or (50.0 / 215.0)) or 0.0
+        local v_decel, in_braking_zone = driving.master_calculate_deceleration_limit(vehicle, cur_v_spd, dist_to_tgt, target_end_spd, 0.0, state, fixed_lookahead)
+        if in_braking_zone and v_decel and (v_decel < speed or dist_to_tgt <= 3.0) then
+          is_actively_braking = true
+          state.dist_to_stop_target = dist_to_tgt
+          
+          local min_floor = (mtype ~= "flying" and not is_raven) and (5.0 / 216.0) or target_end_spd
+          local arrival_limit = math.max(min_floor, v_decel)
+          speed = math.min(speed, arrival_limit)
+        else
+          state.dist_to_stop_target = nil
+        end
       else
         state.dist_to_stop_target = nil
       end
+    else
+      state.dist_to_stop_target = nil
     end
 
     if state.is_cornering_braking then
       is_actively_braking = true
-    end
-
-    
-    if state.drive_mode == "convoy" and AD_driving and AD_driving.convoy and AD_driving.convoy.regulate_speed then
-      speed = AD_driving.convoy.regulate_speed(state, vehicle, speed, speed_max)
     end
 
     

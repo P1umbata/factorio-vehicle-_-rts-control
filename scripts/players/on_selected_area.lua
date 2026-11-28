@@ -1,12 +1,9 @@
 return function(common_player)
   
   common_player.on_player_selected_area = function(event)
-    AD.entered_function({event})
 
     
-    AD.writeDebugNewBlock("Checking selection tool!")
     if not event.item or (event.item ~= AD.remote_control_name and not string.find(event.item, "autodrive")) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", AD.argprint(event.item).." is not our remote")
       return
     end
 
@@ -15,14 +12,12 @@ return function(common_player)
     local p_data = player and player.valid and mod.player_data[p]
 
     
-    AD.writeDebugNewBlock("Has %s been suspended?", {AD.argprint(player)})
     if p_data and p_data.suspended then
       local in_cursor = player.cursor_stack
       if in_cursor.valid_for_read and AD.is_remote_control(in_cursor.name) then
         in_cursor.clear()
       end
       AD.output(player, {"AUTODRIVE-misc.player_suspended"})
-      AD.entered_function(AD.EMPTY_TAB, "leave", "player has been suspended from game")
       return
     end
 
@@ -38,7 +33,6 @@ return function(common_player)
     end
 
     if not is_unlocked then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "unlock tech not yet researched by force")
       return
     end
 
@@ -51,7 +45,6 @@ return function(common_player)
         local near_wpt, surf, force = AD_path.find_patrol_waypoint_near_player(player, { x = cx, y = cy }, 2.5)
         if near_wpt and AD_path.increment_waypoint_wait then
           AD_path.increment_waypoint_wait(near_wpt, surf, force, player)
-          AD.entered_function("leave")
           return
         end
       end
@@ -152,6 +145,5 @@ return function(common_player)
       end
     end
 
-    AD.entered_function("leave")
   end
 end

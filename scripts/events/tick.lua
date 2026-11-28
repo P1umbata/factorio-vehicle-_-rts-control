@@ -5,27 +5,17 @@ return function(common_events)
   
   
   common_events.on_tick = function(event)
-    if AD.is_debug then
-      AD.entered_event(event)
-    end
 
     
     local player
-    if AD.is_debug then
-      AD.show("mod.player_opened_guis", mod.player_opened_guis)
-    end
     if mod.player_opened_guis then
       for p, p_gui in pairs(mod.player_opened_guis) do
-        if AD.is_debug then AD.show(p, p_gui) end
         player = AD.ascertain_player(p)
-        if AD.is_debug then AD.show("player.opened", player.opened) end
         player.opened = p_gui
         mod.player_opened_guis[p] = nil
-        if AD.is_debug then AD.writeDebug("Opened GUI of %s for %s!", {AD.argprint(p_gui), AD.argprint(player)}) end
       end
       if not next(mod.player_opened_guis) then
         mod.player_opened_guis = nil
-        if AD.is_debug then AD.writeDebug("Removed mod.player_opened_guis!") end
       end
     end
 
@@ -56,7 +46,8 @@ return function(common_events)
     if (game.tick % 30 == 0) and mod.vehicles then
       for v_id, v_state in pairs(mod.vehicles) do
         if v_state then
-          local is_active = (AD_vehicle and AD_vehicle.master_has_activity and AD_vehicle.master_has_activity(v_state))
+          local is_active = (v_state.pending_stop ~= nil)
+                         or (AD_vehicle and AD_vehicle.master_has_activity and AD_vehicle.master_has_activity(v_state))
                          or (v_state.path and #v_state.path > 0)
                          or v_state.goal
                          or v_state.follow
@@ -86,9 +77,6 @@ return function(common_events)
               end
               v_state.cleanup_after_tick = target_tick
             elseif game.tick >= v_state.cleanup_after_tick then
-              if AD.is_debug then
-                AD.writeDebug("Idle cleanup triggered for vehicle %s", {v_id})
-              end
               AD_vehicle.remove_vehicle(v_state, { idle_cleanup = true })
             end
           else
@@ -103,11 +91,6 @@ return function(common_events)
       for _, p in pairs(game.connected_players) do
         AD_gui_vehicles.refresh_activity_states(p)
       end
-    end
-
-    
-    if AD_vehicle and AD_vehicle.update_rescue_slots then
-      AD_vehicle.update_rescue_slots()
     end
 
     
@@ -145,8 +128,6 @@ return function(common_events)
       for v, vehicle_state in pairs(mod.vehicles or AD.EMPTY_TAB) do
         AD_driving.tick_vehicle(vehicle_state)
       end
-
-
 
       
       if game.tick % 600 == 0 then
@@ -194,91 +175,50 @@ return function(common_events)
 
       
       if not (helper.is_on_tick_needed and helper.is_on_tick_needed()) then
-        if AD.is_debug then
-          AD.writeDebug("Must disable on_tick event!")
-        end
         helper.disable_optional_events("on_tick")
       end
-    end
-
-    if AD.is_debug then
-      AD.show("mod.start_autodriving", mod.start_autodriving)
-      AD.show("mod.stop_autodriving", mod.stop_autodriving)
     end
 
     local new_start = {}
     local new_stop = {}
     for start_id, vehicle in pairs(mod.start_autodriving) do
       if not mod.stop_autodriving[start_id] then
-        if AD.is_debug then
-          AD.writeDebug("Adding %s to new start list!", {AD.argprint(vehicle)})
-        end
         table.insert(new_start, {entity = vehicle, id = start_id})
       else
-        if AD.is_debug then
-          AD.writeDebug("Removing %s from start and stop list!", {AD.argprint(vehicle)})
-        end
         mod.stop_autodriving[start_id] = nil
       end
     end
     for stop_id, vehicle in pairs(mod.stop_autodriving) do
-      if AD.is_debug then
-        AD.writeDebug("Adding %s to new stop list!", {AD.argprint(vehicle)})
-      end
       table.insert(new_stop, {entity = vehicle, id = stop_id})
     end
     mod.start_autodriving = new_start
     mod.stop_autodriving = new_stop
 
     if next(mod.start_autodriving) then
-      if AD.is_debug then
-        AD.writeDebug("%s vehicles have started to move this tick. Raising custom event!", {#mod.start_autodriving})
-      end
       local raise_id = defines.events.on_vehicle_starts_autodriving
       script.raise_event(raise_id, {vehicles = mod.start_autodriving})
     end
     if next(mod.stop_autodriving) then
-      if AD.is_debug then
-        AD.writeDebug("%s vehicles have stopped moving this tick. Raising custom event!", {#mod.stop_autodriving})
-      end
       local raise_id = defines.events.on_vehicle_stops_autodriving
       script.raise_event(raise_id, {vehicles = mod.stop_autodriving})
     end
 
-    if AD.is_debug then
-      AD.entered_event(event, "leave")
-    end
   end
 
   
   
   
   common_events.on_nth_tick = function(event)
-    if AD.is_debug then
-      AD.entered_event(event)
-    end
 
     if event.tick == 0 then
-      if AD.is_debug then
-        AD.entered_event(event, "leave", "just started a new game")
-      end
       return
     end
 
     if event.nth_tick == TICKS.CLEANUP_VEHICLES_INTERVAL then
-      if AD.is_debug then
-        AD.writeDebug("Cleaning vehicle lists!")
-      end
       AD_cleanup.cleanup_all_vehicle_lists()
     elseif event.nth_tick == TICKS.CLEANUP_RENDERINGS_INTERVAL then
-      if AD.is_debug then
-        AD.writeDebug("Trying to fix renderings of custom vehicle names!")
-      end
       AD_cleanup.customname_renderings()
     end
 
-    if AD.is_debug then
-      AD.entered_event(event, "leave")
-    end
   end
 end

@@ -5,17 +5,13 @@ return function(common_events)
   
   
   common_events.on_player_joined_game = function(event)
-    AD.entered_event(event)
 
     local p = event.player_index
     local p_data = mod.player_data[p]
 
-    AD.writeDebugNewBlock("Did we already initialize data for player %s?", {p})
     if p_data and p_data.initialized then
-      AD.writeDebug("Yes: removing flag!")
       p_data.initialized = nil
     else
-      AD.writeDebug("No: initializing player data!")
       AD_player.init_player(p)
     end
 
@@ -40,39 +36,33 @@ return function(common_events)
       end
     end
 
-    AD.entered_event(event, "leave")
   end
 
   
   
   
   common_events.on_pre_player_left_game = function(event)
-    AD.entered_event(event)
     local player = AD.ascertain_player(event.player_index)
     if AD_gui_vehicles and AD_gui_vehicles.formation_preview and AD_gui_vehicles.formation_preview.hide_preview_frame then
       AD_gui_vehicles.formation_preview.hide_preview_frame(player)
     end
-    AD.entered_event(event, "leave")
   end
 
   
   
   
   common_events.on_pre_player_removed = function(event)
-    AD.entered_event(event)
     local player = AD.ascertain_player(event.player_index)
     if AD_gui_vehicles and AD_gui_vehicles.formation_preview and AD_gui_vehicles.formation_preview.hide_preview_frame then
       AD_gui_vehicles.formation_preview.hide_preview_frame(player)
     end
     AD_player.remove_player(event.player_index)
-    AD.entered_event(event, "leave")
   end
 
   
   
   
   common_events.on_player_driving_changed_state = function(event)
-    AD.entered_event(event)
 
     local player = AD.ascertain_player(event.player_index)
     local vehicle = event.entity
@@ -80,22 +70,15 @@ return function(common_events)
     local state = is_supported_vehicle and mod.vehicles and mod.vehicles[vehicle.unit_number]
 
     if is_supported_vehicle then
-      AD.writeDebugNewBlock("Getting occupants of %s!", {AD.argprint(vehicle)})
       local occupants = AD_vehicle.get_occupants(vehicle) or AD.EMPTY_TAB
       for role, object in pairs(state and state.occupants or AD.EMPTY_TAB) do
-        AD.show("state.occupants."..role, object)
       end
       for role, object in pairs(occupants or AD.EMPTY_TAB) do
-        AD.show("occupants."..role, object)
       end
 
-      AD.writeDebugNewBlock("Update state.occupants?")
       if state then
-        AD.writeDebug("Yes!")
         state.occupants = next(occupants) and occupants
-      else
-        AD.writeDebug("No: no state!")
-      end
+end
 
       local is_boarding = player and player.valid and (player.vehicle == vehicle or player.physical_vehicle == vehicle or (vehicle.get_driver() and (vehicle.get_driver() == player or vehicle.get_driver().player == player)) or (vehicle.get_passenger() and (vehicle.get_passenger() == player or vehicle.get_passenger().player == player)))
       if is_boarding then
@@ -210,10 +193,7 @@ return function(common_events)
         end
       end
 
-      AD.writeDebugNewBlock("Try to reset color of %s?", {AD.argprint(vehicle)})
-      if GCKI then
-        AD.writeDebug("No: will be handled by GCKI!")
-      else
+      if not GCKI then
         AD_vehicle.reset_color(vehicle, occupants)
       end
     end
@@ -231,7 +211,6 @@ return function(common_events)
       AD_player.ensure_player_proxy(event.player_index)
     end
 
-    AD.entered_event(event, "leave")
   end
 
   
@@ -347,97 +326,68 @@ return function(common_events)
   
   
   common_events.on_player_changed_force = function(event)
-    AD.entered_event(event)
 
     if mod.expect_playerforce_change then
       local p = event.player_index
-      AD.writeDebugNewBlock("Do we expect any player %s to change forces?", {p})
       if mod.expect_playerforce_change[p] then
-        AD.writeDebug("Yes: removing mod.expect_playerforce_change[%s]!", {p})
         mod.expect_playerforce_change[p] = nil
         if not next(mod.expect_playerforce_change) then
-          AD.writeDebugNewBlock("Removing mod.expect_playerforce_change!")
           mod.expect_playerforce_change = nil
         end
-        AD.entered_event(event, "leave", "skipping event for player "..p.."!")
         return
-      else
-        AD.writeDebug("No: proceeding!")
-      end
+end
     end
 
     local player = game.get_player(event.player_index)
     local p_data = mod.player_data[event.player_index]
-    AD.show("player", player)
 
     local old_force = event.force
     local old_force_data = mod.force_data[old_force.name]
-    AD.show("old_force", old_force)
-    AD.show("old_force_data", old_force_data)
 
     local new_force = player.force
-    AD.show("new_force", new_force)
 
-    AD.writeDebugNewBlock("Do we have data for the new force?")
-    if mod.force_data[new_force.name] then
-      AD.writeDebug("Yes!")
-    else
-      AD.writeDebug("No: initializing force data!")
+    if not mod.force_data[new_force.name] then
       AD_force.init_force_data(new_force, {ignore_events = true})
     end
     local new_force_data = mod.force_data[new_force.name]
-    AD.show("old_force_data", old_force_data)
-    AD.show("new_force_data", new_force_data)
 
-    AD.writeDebugNewBlock("Adjusting shortcut availability for %s!", {AD.argprint(player)})
     AD_force.set_shortcut_available(player)
 
     if BP_SANDBOXES then
-      AD.writeDebugNewBlock("Checking whether player entered/left Blueprint Sandbox!")
       local prefix = "bpsb-sb-f-"
       local reason
 
       if AD.prefixed(new_force.name, prefix) then
         reason = "changed to"
-        AD.writeDebug("Hiding GUIs of %s!", {AD.argprint(player)})
         AD_gui.hide_guis(player)
 
         if p_data then
           p_data.suspended = true
-          AD.writeDebug("Marked %s as suspended!", {AD.argprint(player)})
         end
 
         if old_force_data then
           old_force_data.suspended_players = old_force_data.suspended_players or {}
           old_force_data.suspended_players[player.index] = true
-          AD.writeDebug("Added %s to list of players suspended by %s!", {AD.argprint(player), AD.argprint(old_force)})
         end
 
       elseif AD.prefixed(old_force.name, prefix) then
         reason = "returned from"
-        AD.writeDebug("Unhiding GUIs of %s!", {AD.argprint(player)})
         AD_gui.unhide_guis(player)
 
         if p_data and p_data.suspended then
           p_data.suspended = nil
-          AD.writeDebug("%s is no longer suspended!", {AD.argprint(player)})
         end
 
         if new_force_data and new_force_data.suspended_players then
           new_force_data.suspended_players[player.index] = nil
-          AD.writeDebug("Removed %s from list of players suspended by %s!", {AD.argprint(player), AD.argprint(old_force)})
 
           if not next(new_force_data.suspended_players) then
             new_force_data.suspended_players = nil
-            AD.writeDebug("Removed mod.force_data[%s].suspended_players!", {new_force.name})
           end
         end
       end
 
       if reason then
-        local msg = string.format("%s %s special force of \"blueprint-sandboxes\"",
-                                  AD.argprint(player or "nil"), reason)
-        AD.entered_event(event, "leave", msg)
         return
       end
     end
@@ -447,11 +397,9 @@ return function(common_events)
     local function remove_player_from_state()
       local vehicle = state.entity
       if state.owner == player.index then
-        AD.writeDebug("Removing owner of %s!", {AD.argprint(vehicle)})
         AD_vehicle.set_owner(vehicle, nil)
 
         if not (state.circuit and state.circuit.channel) then
-          AD.writeDebug("Removing rendering for selected state!")
           AD_vehicle.remove_vehicle_selected_rendering(vehicle)
         end
         publish = true
@@ -459,48 +407,28 @@ return function(common_events)
 
       if state.follow == player.index then
         state.follow = nil
-        AD.writeDebug("Stopped %s from following %s!", {AD.argprint(vehicle), AD.argprint(player)})
         publish = true
       end
-      AD.show("publish", publish)
 
       if publish then
-        AD.writeDebug("Updating %s on GUIs!", {AD.argprint(vehicle)})
         AD_gui.gui_vehicle_publish(state)
-      else
-        AD.writeDebug("Nothing changed for %s!", {AD.argprint(vehicle)})
       end
     end
 
-    AD.writeDebugNewBlock("Is GCKI_keep_vehicles_on_force_change set?")
     if mod.settings.GCKI_keep_vehicles_on_force_change then
-      AD.writeDebug("Yes!")
-      AD.writeDebug("Checking vehicles belonging to %s for %s!", {AD.argprint(old_force), AD.argprint(player)})
 
       local wait_for_GCKI
 
       for v, vehicle in pairs(old_force_data and old_force_data.vehicles or AD.EMPTY_TAB) do
         if not vehicle.valid then
-          AD.writeDebug("Removing entry for invalid vehicle with ID %s!", {v})
           old_force_data.vehicles[v] = nil
         elseif mod.vehicles[v] then
           state = mod.vehicles[v]
           publish = nil
 
-          AD.show("state.GCKI_owned_by", state.GCKI_owned_by)
-          AD.show("state.GCKI_owned_by == player.index", state.GCKI_owned_by == player.index)
-          AD.show("state.GCKI_locked_by", state.GCKI_locked_by)
-          AD.show("state.GCKI_locked_by == player.index", state.GCKI_locked_by == player.index)
-
           if state.GCKI_owned_by == player.index or state.GCKI_locked_by == player.index then
-            AD.writeDebug("Ignoring %s: %s is %s in GCKI!", {
-              AD.argprint(vehicle), AD.argprint(player),
-              state.GCKI_owned_by == player.index and "owner" or "locker"
-            })
             wait_for_GCKI = true
           else
-            AD.writeDebug("%s has no GCKI data for %s -- removing player from state!",
-                          {AD.argprint(vehicle), AD.argprint(player)})
             remove_player_from_state()
 
             if p_data then
@@ -523,28 +451,14 @@ return function(common_events)
       }
       AD_gui.initialize_guis(player, passon_flags)
 
-      AD.writeDebugNewBlock("Will GCKI fire custom event?")
-      local reason
-      if wait_for_GCKI then
-        AD.writeDebug("Yes!")
-        reason = "Waiting for custom event from GCKI!"
-      else
-        AD.writeDebug("No: checking whether data of old force must be removed!")
+      if not wait_for_GCKI then
         AD_force.init_force_data(old_force, {create_only = true})
 
-        AD.writeDebugNewBlock("Updating optional events!")
         AD_events.helper.update_optional_events_list({dont_create = true})
-
-        reason = "Player has not claimed/locked vehicles in GCKI!"
       end
 
-      AD.entered_event(event, "leave", reason)
       return
-    else
-      AD.writeDebug("No: %s is not active!", {GCKI and "setting" or "GCKI"})
     end
-
-    AD.writeDebug("Looking for vehicles belonging to %s!", {AD.argprint(player)})
 
     do
       local old_vehicles = old_force_data and old_force_data.vehicles
@@ -553,7 +467,6 @@ return function(common_events)
         publish = nil
 
         if state then
-          AD.writeDebug("Removing %s from state of %s!", {AD.argprint(player), AD.argprint(vehicle)})
           remove_player_from_state()
         end
       end
@@ -561,50 +474,34 @@ return function(common_events)
 
     if p_data then
       if p_data.show_on_camera then
-        AD.writeDebug("Removing show_on_camera from data of %s!", AD.argprint(player))
         p_data.show_on_camera = nil
       end
       if p_data.show_on_map then
-        AD.writeDebug("Removing show_on_map from data of %s!", AD.argprint(player))
         p_data.show_on_map = nil
       end
     end
 
     if new_force_data.show_gui then
-      AD.writeDebug("Must rebuild GUIs of %s!", {AD.argprint(player)})
       AD_gui.initialize_guis(player, {force_rebuild = true})
     else
-      AD.writeDebug("Must remove GUIs of %s!", {AD.argprint(player)})
       AD_gui.remove_player_guis(player)
     end
 
-    AD.writeDebugNewBlock("Does %s still have (suspended) players?", {AD.argprint(old_force)})
-    AD.show("old_force.players", old_force.players)
-    AD.show("old_force_data.suspended_players", old_force_data.suspended_players)
     do
       local p = next(old_force.players)
       local ps = old_force_data.suspended_players and next(old_force_data.suspended_players)
-      AD.show("p", p)
-      AD.show("ps", ps)
-      if p or ps then
-        AD.writeDebug("Yes: %s!")
-      else
-        AD.writeDebug("No: removing states of vehicles belonging to old force!")
+      if not (p or ps) then
         local passon_flags = {keep_custom_name = true}
         for v_id, v_data in pairs(mod.vehicles) do
-          AD.writeDebugNewBlock("Removing %s from mod.vehicles!", {AD.argprint(v_data.entity)})
           AD_vehicle.remove_vehicle(v_data, passon_flags)
         end
       end
     end
 
-    AD.writeDebugNewBlock("Check whether data of old force must be removed!")
     AD_force.init_force_data(old_force, {create_only = true})
 
-    AD.writeDebugNewBlock("Updating optional events!")
     AD_events.helper.update_optional_events_list()
 
-    AD.entered_event(event, "leave")
   end
 
   
@@ -624,9 +521,7 @@ return function(common_events)
 
   
   common_events.on_player_start_selected_area = function(event)
-    AD.entered_event(event)
     if not is_autodrive_tool(event) then
-      AD.entered_event(event, "leave", "wrong selection tool")
       return
     end
     local p = event.player_index
@@ -639,14 +534,11 @@ return function(common_events)
     if AD_player and AD_player.sweep_orphan_cursor_renderings then
       AD_player.sweep_orphan_cursor_renderings(p)
     end
-    AD.entered_event(event, "leave")
   end
 
   
   common_events.on_player_cancel_selected_area = function(event)
-    AD.entered_event(event)
     if not is_autodrive_tool(event) then
-      AD.entered_event(event, "leave", "wrong selection tool")
       return
     end
     local p = event.player_index
@@ -659,14 +551,11 @@ return function(common_events)
     if AD_player and AD_player.update_selection_frames then
       AD_player.update_selection_frames(p)
     end
-    AD.entered_event(event, "leave")
   end
 
   
   common_events.on_player_selected_area = function(event)
-    AD.entered_event(event)
     if not is_autodrive_tool(event) then
-      AD.entered_event(event, "leave", "wrong selection tool")
       return
     end
     local p = event.player_index
@@ -674,7 +563,6 @@ return function(common_events)
       mod.player_data[p].is_selecting_area = nil
     end
     AD_player.on_player_selected_area(event)
-    AD.entered_event(event, "leave")
   end
 
   
@@ -682,9 +570,7 @@ return function(common_events)
 
   
   common_events.on_player_reverse_selected_area = function(event)
-    AD.entered_event(event)
     if not is_autodrive_tool(event) then
-      AD.entered_event(event, "leave", "wrong selection tool")
       return
     end
 
@@ -694,7 +580,6 @@ return function(common_events)
     end
 
     if mod.last_loop_patrol_tick and mod.last_loop_patrol_tick[p] == (event.tick or game.tick) then
-      AD.entered_event(event, "leave", "skipped duplicate reverse_selected_area on loop_patrol_order tick")
       return
     end
 
@@ -707,7 +592,6 @@ return function(common_events)
     if AD_player and AD_player.update_selection_frames then
       AD_player.update_selection_frames(p)
     end
-    AD.entered_event(event, "leave")
   end
 
   
@@ -717,57 +601,43 @@ return function(common_events)
   
   
   common_events.on_lua_shortcut = function(event)
-    AD.entered_event(event)
 
     local shortcut = event.prototype_name
-    AD.show("shortcut", shortcut)
 
     if not AD.prefixed(shortcut, "AD_") then
-      AD.entered_event(event, "leave", "Nothing to do for shortcut \""..shortcut.."\"!")
       return
     end
 
     if shortcut == AD.shortcut_name_remote_to_cursor then
-      AD.writeDebugNewBlock("Trying to give player %s the remote control!", {event.player_index})
       local success = AD_player.player_control(event.player_index)
-      AD.writeDebugNewBlock("%s!", success and "Succeeded" or "Failed")
-    else
-      AD.writeDebugNewBlock("Nothing to do for %s!", {AD.enquote(shortcut)})
-    end
+end
 
-    AD.entered_event(event, "leave")
   end
 
   
   
   
   common_events.on_player_cursor_stack_changed = function(event)
-    AD.entered_event(event)
     if AD_player and AD_player.on_player_cursor_stack_changed then
       AD_player.on_player_cursor_stack_changed(event)
     end
-    AD.entered_event(event, "leave")
   end
 
   
   
   
   common_events.on_player_set_quick_bar_slot = function(event)
-    AD.entered_event(event)
     if AD_player and AD_player.on_player_set_quick_bar_slot then
       AD_player.on_player_set_quick_bar_slot(event)
     end
-    AD.entered_event(event, "leave")
   end
 
   
   
   
   common_events.on_entity_settings_pasted = function(event)
-    AD.entered_event(event)
     if AD_vehicle and AD_vehicle.on_entity_settings_pasted then
       AD_vehicle.on_entity_settings_pasted(event)
     end
-    AD.entered_event(event, "leave")
   end
 end

@@ -1,7 +1,6 @@
 
 
 
-AD.entered_file()
 
 return function(M)
   local follow_tab = {}

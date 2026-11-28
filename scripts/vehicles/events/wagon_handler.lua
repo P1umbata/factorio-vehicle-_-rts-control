@@ -3,9 +3,7 @@ return function(common_vehicle)
   
   
   common_vehicle.vehicle_wagons_load = function(state_or_vehicle, old_surface)
-    AD.entered_function({state_or_vehicle, old_surface})
 
-    AD.assert(state_or_vehicle, {"LuaEntity", "table"}, "vehicle or vehicle state")
     old_surface = AD.ascertain_surface(old_surface, "LuaSurface", "old surface")
 
     local state, id, vehicle
@@ -20,7 +18,6 @@ return function(common_vehicle)
     end
 
     if not state then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "not controlling "..AD.argprint(vehicle))
       return
     end
 
@@ -56,16 +53,13 @@ return function(common_vehicle)
       named.not_available = true
     end
 
-    AD.entered_function("leave")
   end
 
   
   
   
   common_vehicle.vehicle_wagons_unload = function(state_or_vehicle)
-    AD.entered_function({state_or_vehicle})
 
-    AD.assert(state_or_vehicle, {"LuaEntity", "table"}, "vehicle or vehicle state")
     local id, vehicle, v_data
 
     if state_or_vehicle.object_name == "LuaEntity" then
@@ -134,6 +128,5 @@ return function(common_vehicle)
       common_vehicle.reset_color(vehicle)
     end
 
-    AD.entered_function("leave")
   end
 end

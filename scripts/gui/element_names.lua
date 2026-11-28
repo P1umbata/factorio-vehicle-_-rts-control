@@ -1,4 +1,3 @@
-AD.entered_file()
 
 
 
@@ -63,8 +62,6 @@ vehicles.table_columns = {
 
 
 
-
-
 vehicles_map.buttons = {
   
   main_frame_close                      = vehicles_map_prefix.."close_window_button",
@@ -92,7 +89,6 @@ vehicles_map.maps = {
 
 
 
-
 vehicles_camera.buttons = {
   
   main_frame_close                      = vehicles_camera_prefix.."close_window_button",
@@ -112,18 +108,10 @@ vehicles_camera.flows = {
   cam_container                         = vehicles_camera_prefix.."container",
 }
 
-
 vehicles_camera.cameras = {
   
   camera                                = vehicles_camera_prefix.."camera",
 }
 
 
-
-
-AD.show("Names of GUI elements", names)
-
-
-
-AD.entered_file("leave")
 return names

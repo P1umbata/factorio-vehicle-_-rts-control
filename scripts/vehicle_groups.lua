@@ -1,4 +1,3 @@
-AD.entered_file()
 
 local vgroups = {}
 
@@ -13,7 +12,5 @@ vgroups.layout     = require("scripts.vehicle_groups.layout")
 vgroups.matcher    = require("scripts.vehicle_groups.matcher")
 vgroups.renderer   = require("scripts.vehicle_groups.renderer")
 vgroups.validator  = require("scripts.vehicle_groups.validator")
-
-AD.entered_file("leave")
 
 return vgroups

@@ -8,8 +8,51 @@ Validator.master_is_obstacle = AD_collision.master_is_obstacle
 Validator.dist_to_bbox = AD_collision.dist_to_bbox
 Validator.is_water_tile = AD_collision.is_water_tile
 
+local function find_filtered_colliders(surf, pos, radius)
+  local filter_types = AD_collision.get_non_obstacle_filter_types and AD_collision.get_non_obstacle_filter_types(false)
+  if filter_types and #filter_types > 0 then
+    return surf.find_entities_filtered{
+      position = pos,
+      radius = radius,
+      type = filter_types,
+      invert = true,
+    }
+  end
+  return surf.find_entities_filtered{position = pos, radius = radius}
+end
+
+local function make_obs_data(ent, include_pos)
+  local min_x, max_x, min_y, max_y = AD_collision.master_get_entity_world_bbox(ent)
+  local entry = {
+    ent = ent,
+    min_x = min_x,
+    max_x = max_x,
+    min_y = min_y,
+    max_y = max_y,
+  }
+  if include_pos then
+    entry.pos = { x = ent.position.x, y = ent.position.y }
+  end
+  return entry
+end
+
+local function dist_to_obs_data(pos, obs)
+  if obs.min_x and AD_collision.dist_to_bbox_coords then
+    return AD_collision.dist_to_bbox_coords(pos.x, pos.y, obs.min_x, obs.max_x, obs.min_y, obs.max_y)
+  end
+  return Validator.dist_to_bbox(pos, obs.ent)
+end
+
 
 function Validator.is_water_buffer_colliding(surf, pos, radius)
+  local ok, w_count = pcall(surf.count_tiles_filtered, {
+    area = { { pos.x - radius, pos.y - radius }, { pos.x + radius, pos.y + radius } },
+    collision_mask = "water_tile",
+    limit = 1
+  })
+  if ok and w_count == 0 then
+    return Validator.is_water_tile(surf, pos)
+  end
   return AD_collision.is_water_tile_near(surf, pos.x, pos.y, radius)
 end
 
@@ -23,7 +66,7 @@ function Validator.has_clear_entrance(surf, pos, vehicle, selected_ids, v_radius
 
   local obstacles = cached_obstacles
   if not obstacles then
-    local colliders = surf.find_entities_filtered{position = pos, radius = v_radius + probe_dist + 8.5}
+    local colliders = find_filtered_colliders(surf, pos, v_radius + probe_dist + 8.5)
     obstacles = {}
     local obs_opts = {
       selected_ids = selected_ids,
@@ -33,7 +76,7 @@ function Validator.has_clear_entrance(surf, pos, vehicle, selected_ids, v_radius
     }
     for _, ent in ipairs(colliders) do
       if AD_collision.master_is_obstacle(ent, vehicle, obs_opts) then
-        table.insert(obstacles, {ent = ent})
+        table.insert(obstacles, make_obs_data(ent, false))
       end
     end
   end
@@ -58,7 +101,7 @@ function Validator.has_clear_entrance(surf, pos, vehicle, selected_ids, v_radius
 
       local test_pos = {x = px, y = py}
       for _, obs in ipairs(obstacles) do
-        if Validator.dist_to_bbox(test_pos, obs.ent) < corridor_clearance then
+        if dist_to_obs_data(test_pos, obs) < corridor_clearance then
           direction_clear = false
           break
         end
@@ -85,10 +128,7 @@ function Validator.build_spatial_cache(surf, center, radius, vehicle, selected_i
   end
 
   local search_buffer = 12.0
-  local colliders = surf.find_entities_filtered{
-    position = center,
-    radius = radius + search_buffer
-  }
+  local colliders = find_filtered_colliders(surf, center, radius + search_buffer)
 
   local base_buf, _, _, _, avoid_rocks, avoid_trees = AD_vehicle.master_get_vehicle_buffer(vehicle)
   local mtype = movement_type or (vehicle and AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
@@ -104,10 +144,7 @@ function Validator.build_spatial_cache(surf, center, radius, vehicle, selected_i
   for _, ent in ipairs(colliders) do
     if ent and ent.valid then
       if AD_collision.master_is_obstacle(ent, vehicle, obs_opts) then
-        table.insert(obstacles, {
-          ent = ent,
-          pos = { x = ent.position.x, y = ent.position.y }
-        })
+        table.insert(obstacles, make_obs_data(ent, true))
       end
     end
   end
@@ -152,7 +189,7 @@ function Validator.is_valid_ground_pos(surf, pos, vehicle, selected_ids, spatial
         local dx = opos.x - pos.x
         local dy = opos.y - pos.y
         if (dx * dx + dy * dy) <= cutoff_sq then
-          if Validator.dist_to_bbox(pos, ent) < clearance then
+          if dist_to_obs_data(pos, obs_data) < clearance then
             return false
           end
           table.insert(obstacles, obs_data)
@@ -160,7 +197,7 @@ function Validator.is_valid_ground_pos(surf, pos, vehicle, selected_ids, spatial
       end
     end
   else
-    local colliders = surf.find_entities_filtered{position = pos, radius = search_r}
+    local colliders = find_filtered_colliders(surf, pos, search_r)
     local obs_opts = {
       selected_ids = selected_ids,
       mtype = "ground",
@@ -169,10 +206,11 @@ function Validator.is_valid_ground_pos(surf, pos, vehicle, selected_ids, spatial
     }
     for _, ent in ipairs(colliders) do
       if AD_collision.master_is_obstacle(ent, vehicle, obs_opts) then
-        if Validator.dist_to_bbox(pos, ent) < clearance then
+        local obs_data = make_obs_data(ent, false)
+        if dist_to_obs_data(pos, obs_data) < clearance then
           return false
         end
-        table.insert(obstacles, {ent = ent})
+        table.insert(obstacles, obs_data)
       end
     end
   end
@@ -207,14 +245,14 @@ function Validator.is_valid_water_pos(surf, pos, vehicle, selected_ids, spatial_
         local dx = opos.x - pos.x
         local dy = opos.y - pos.y
         if (dx * dx + dy * dy) <= cutoff_sq then
-          if Validator.dist_to_bbox(pos, ent) < check_radius then
+          if dist_to_obs_data(pos, obs_data) < check_radius then
             return false
           end
         end
       end
     end
   else
-    local colliders = surf.find_entities_filtered{position = pos, radius = check_radius}
+    local colliders = find_filtered_colliders(surf, pos, check_radius)
     local obs_opts = {selected_ids = selected_ids, mtype = "water"}
     for _, ent in ipairs(colliders) do
       if AD_collision.master_is_obstacle(ent, vehicle, obs_opts) then
@@ -299,7 +337,7 @@ function Validator.is_valid_point_for_vehicle(surf, pos, vehicle, movement_type,
           local dx = opos.x - pos.x
           local dy = opos.y - pos.y
           if (dx * dx + dy * dy) <= cutoff_sq then
-            if Validator.dist_to_bbox(pos, ent) < clearance then
+            if dist_to_obs_data(pos, obs_data) < clearance then
               return false
             end
           end
@@ -307,7 +345,7 @@ function Validator.is_valid_point_for_vehicle(surf, pos, vehicle, movement_type,
       end
       return true
     else
-      local colliders = surf.find_entities_filtered{position = pos, radius = check_radius}
+      local colliders = find_filtered_colliders(surf, pos, check_radius)
       local obs_opts = {
         selected_ids = selected_ids,
         mtype = "amphibious",
@@ -380,10 +418,7 @@ function Validator.is_valid_aura_shift(surf, pos, vehicle, partner_unit_number, 
   local v_mask = v_proto and v_proto.collision_mask
   local v_mask_layers = v_mask and (v_mask.layers or v_mask)
 
-  local colliders = surf.find_entities_filtered{
-    position = pos,
-    radius = half_size + 1.0
-  }
+  local colliders = find_filtered_colliders(surf, pos, half_size + 1.0)
 
   local obs_opts = {
     mtype = movement_type,

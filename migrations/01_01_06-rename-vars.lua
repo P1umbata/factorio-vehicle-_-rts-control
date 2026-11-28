@@ -6,7 +6,6 @@ if script.mod_name ~= "autodrive" then
 end
 
 
-AD.entered_file()
 
 
 
@@ -21,11 +20,8 @@ for v_id, v_data in pairs(storage.vehicles or {}) do
     if v_data[old] then
       v_data[new] = table.deepcopy(v_data[old])
       v_data[old] = nil
-      AD.writeDebug("Moved storage.vehicles[%s][%s] to storage.vehicles[%s][%s].",
-                    {v_id, AD.enquote(old), v_id, AD.enquote(new)})
     end
   end
 end
 
 
-AD.entered_file("leave")

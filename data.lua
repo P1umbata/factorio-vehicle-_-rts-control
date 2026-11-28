@@ -55,13 +55,7 @@ autodrive_global.blacklist_grid_sensors = {
 
 
 
-
-
-
-
 stage = "data"
-
-
 
 
 
@@ -74,14 +68,10 @@ mod_data = {
   data = {},
 }
 data:extend({mod_data})
-AD.created_msg(mod_data)
 
 
 
 
-
-
-AD.writeDebug("%s: Loading list of vehicle prototypes", {stage})
 AD_prototypes = require("vehicle_lists")
 
 for f, f_name in pairs({
@@ -92,13 +82,7 @@ for f, f_name in pairs({
   AD[f_name] = AD_prototypes[f_name]
 end
 
-
-AD.writeDebug("%s: Initializing black-/whitelist patterns for vehicle prototypes",
-              {stage})
 AD_prototypes.init_black_and_white_list()
-AD.show("AD.patterns", AD.patterns)
-
-
 
 
 
@@ -143,26 +127,20 @@ if mods["nullius"] then
       order = "autodrive"
     }
     data:extend({subgroup})
-    AD.created_msg(subgroup)
-    AD.show("data.raw["..subgroup.type.."]["..subgroup.name.."]",
-            data.raw[subgroup.type][subgroup.name])
   end
   AUTODRIVE_CREATES_SUBGROUP = true
   AUTODRIVE_SUBGROUP = subgroup_name
 else
   AUTODRIVE_SUBGROUP = "equipment"
 end
-AD.show("AUTODRIVE_SUBGROUP", AUTODRIVE_SUBGROUP)
 
 
 AUTODRIVE_TECHS = AUTODRIVE_TECHS or {}               
 
 
 
-
   
   
-
 
 
 require('prototypes.1-gui-stuff')
@@ -185,4 +163,3 @@ for _, cat_name in ipairs(categories_to_create) do
 end
 
 
-AD.entered_file("leave")

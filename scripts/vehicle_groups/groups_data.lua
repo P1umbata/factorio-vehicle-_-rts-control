@@ -7,14 +7,8 @@ return function(vgroups)
 
   
   local function assert_force_groups(force, channel)
-    AD.entered_function({force, channel})
 
     force = AD.ascertain_force(force)
-    AD.assert(channel, {"string", "nil"}, "channel name or nil")
-
-    if not (force and force.valid) then
-      AD.arg_err(force, "force specification")
-    end
 
     mod.vehicle_groups = mod.vehicle_groups or {}
     local groups = mod.vehicle_groups
@@ -29,56 +23,38 @@ return function(vgroups)
 
     groups[force.name] = groups[force.name] or {}
 
-    AD.entered_function("leave")
     return groups[force.name]
   end
   vgroups.assert_force_groups = assert_force_groups
 
   
   local function assert_surface_groups(force, surface, channel)
-    AD.entered_function({force, surface, channel})
 
     force = AD.ascertain_force(force)
     surface = AD.ascertain_surface(surface)
-    AD.assert(channel, {"string", "number", "nil"}, "channel name, a number, or nil")
     if type(channel) == "number" then
       channel = nil
-    end
-
-    if not (force and force.valid) then
-      AD.arg_err(force, "force specification")
-    elseif not (surface and surface.valid) then
-      AD.arg_err(surface, "surface specification")
     end
 
     local f_data = assert_force_groups(force, channel)
     f_data[surface.name] = f_data[surface.name] or {}
 
-    AD.entered_function("leave")
     return f_data[surface.name]
   end
   vgroups.assert_surface_groups = assert_surface_groups
 
   
   local function sort_groupnames(force, surface)
-    AD.entered_function({force, surface})
 
     force = AD.ascertain_force(force)
-    if not (force and force.valid) then
-      AD.arg_err(force, "force specification")
-    end
 
     surface = AD.ascertain_surface(surface)
-    if not (surface and surface.valid) then
-      AD.arg_err(surface, "surface specification")
-    end
 
     local groups = mod.vehicle_groups.radio and
                     mod.vehicle_groups.radio[force.name] and
                     mod.vehicle_groups.radio[force.name][surface.name]
 
     if not groups then
-      AD.entered_function("leave")
       return
     end
 
@@ -100,14 +76,11 @@ return function(vgroups)
       end
     end
 
-    AD.entered_function("leave")
   end
   vgroups.sort_groupnames = sort_groupnames
 
   
   vgroups.is_leader = function(state_or_vehicle)
-    AD.entered_function({state_or_vehicle})
-    AD.assert(state_or_vehicle, {"LuaEntity", "table"}, "vehicle or vehicle state")
 
     local vehicle, state
     if state_or_vehicle.object_name then
@@ -116,11 +89,6 @@ return function(vgroups)
     else
       state = state_or_vehicle
       vehicle = state.entity
-    end
-    if not (vehicle and vehicle.valid) then
-      AD.arg_err(vehicle, "vehicle")
-    elseif not state then
-      AD.arg_err(state, "vehicle state")
     end
 
     local ret = false
@@ -134,23 +102,18 @@ return function(vgroups)
       ret = true
     end
 
-    AD.entered_function("leave")
     return ret
   end
 
   
   vgroups.have_group_on_surface = function(force, surface, channel_or_id)
-    AD.entered_function({force, surface, channel_or_id})
-    AD.assert(channel_or_id, {"string", "number"}, "channel name or group ID")
 
     local f_name = (type(force) == "string") and force
     if not f_name then
       force = AD.ascertain_force(force)
       if force and force.valid then
         f_name = force.name
-      else
-        AD.arg_err(force, "force name or a valid force")
-      end
+end
     end
 
     local s_name = (type(surface) == "string") and surface
@@ -158,22 +121,17 @@ return function(vgroups)
       surface = AD.ascertain_surface(surface)
       if surface and surface.valid then
         s_name = surface.name
-      else
-        AD.arg_err(surface, "surface name or a valid surface")
-      end
+end
     end
 
     local is_channel = (type(channel_or_id) == "string")
     local root = mod.vehicle_groups and mod.vehicle_groups[is_channel and "radio" or "manual"]
     local ret = root and root[f_name] and root[f_name][s_name] and root[f_name][s_name][channel_or_id]
 
-    AD.entered_function("leave")
     return ret
   end
 
   local function get_signal_type(name)
-    AD.entered_function({name})
-    AD.assert(name, "string", "name")
 
     local ret
     local p = prototypes
@@ -188,18 +146,14 @@ return function(vgroups)
       end
     end
 
-    AD.entered_function("leave")
     return ret
   end
 
   
   vgroups.groupname_to_richtext = function(group_name)
-    AD.entered_function({group_name})
-    AD.assert(group_name, "string", "group name")
 
     local simple_name = group_name:match("^group%.(.+)")
     if simple_name then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "group name is derived from logistic section")
       return simple_name
     end
 
@@ -224,14 +178,11 @@ return function(vgroups)
       ret = ret..s_string
     end
 
-    AD.entered_function("leave")
     return ret
   end
 
   
   vgroups.find_group_for_vehicle = function(vehicle_or_state)
-    AD.entered_function({vehicle_or_state})
-    AD.assert(vehicle_or_state, {"LuaEntity", "table"}, "vehicle or vehicle state")
 
     local state, vehicle
     if vehicle_or_state.object_name == "LuaEntity" then
@@ -240,12 +191,6 @@ return function(vgroups)
     else
       state = vehicle_or_state
       vehicle = state.entity
-    end
-
-    if not (vehicle and vehicle.valid) then
-      AD.arg_err(vehicle_or_state, "vehicle")
-    elseif not state then
-      AD.arg_err(vehicle_or_state, "vehicle state")
     end
 
     local ret
@@ -267,15 +212,11 @@ return function(vgroups)
       ret = ret or i
     end
 
-    AD.entered_function("leave")
     return ret
   end
 
   
   vgroups.add_to_group = function(vehicle_or_state, group_id)
-    AD.entered_function({vehicle_or_state, group_id})
-    AD.assert(vehicle_or_state, {"LuaEntity", "table"}, "vehicle or vehicle state")
-    AD.assert(group_id, {"string", "number"}, "channel name or numeric group ID")
 
     local state, vehicle
     if vehicle_or_state.object_name == "LuaEntity" then
@@ -284,12 +225,6 @@ return function(vgroups)
     else
       state = vehicle_or_state
       vehicle = state.entity
-    end
-
-    if not (vehicle and vehicle.valid) then
-      AD.arg_err(vehicle_or_state, "vehicle")
-    elseif not state then
-      AD.arg_err(vehicle_or_state, "vehicle state")
     end
 
     local force = vehicle.force
@@ -317,12 +252,10 @@ return function(vgroups)
       end
     end
 
-    AD.entered_function("leave")
   end
 
   
   vgroups.remove_group = function(force, surface, group_id)
-    AD.entered_function({force, surface, group_id})
     force = AD.ascertain_force(force)
     surface = AD.ascertain_surface(surface)
 
@@ -334,12 +267,10 @@ return function(vgroups)
     if is_channel then
       sort_groupnames(force, surface)
     end
-    AD.entered_function("leave")
   end
 
   
   vgroups.remove_from_group = function(vehicle_or_state, group_id)
-    AD.entered_function({vehicle_or_state, group_id})
     local state, vehicle
     if vehicle_or_state.object_name == "LuaEntity" then
       vehicle = vehicle_or_state
@@ -381,7 +312,6 @@ return function(vgroups)
     end
     state.leader = nil
 
-    AD.entered_function("leave")
   end
 
 end

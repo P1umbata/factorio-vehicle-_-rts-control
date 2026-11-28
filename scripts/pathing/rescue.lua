@@ -228,8 +228,6 @@ return function(common_path)
             gdata.pending_dispatch = nil
             gdata.next_launch_tick = nil
             dispatched = true
-            AD.writeDebug("Advancing group launch queue %s: dispatching vehicle %s (idx %s/%s, wave %s)",
-                          {gid, next_state.id, next_idx, #gdata.queue, next_state.wave_index or 1})
             
             local bbox = next_state.entity and common_path.master_get_expanded_bounding_box(next_state.entity, next_state)
             
@@ -275,8 +273,6 @@ return function(common_path)
       if dep_pt then
         
         state.current_candidate_start = dep_pt
-        AD.writeDebug("Reachable departure candidate point found at {%s, %s}! Requesting path via master function.",
-                      {dep_pt.x, dep_pt.y})
         
         local bbox = common_path.master_get_expanded_bounding_box and common_path.master_get_expanded_bounding_box(vehicle, state)
         common_path.request_path(state, bbox)
@@ -297,8 +293,6 @@ return function(common_path)
   
   
   common_path.handle_path_failure_with_rescue = function(state)
-    AD.entered_function({state})
-    AD.writeDebugNewBlock("Path could not be found!")
 
     
     state.path = nil
@@ -317,7 +311,6 @@ return function(common_path)
       
       common_path.advance_group_launch_queue(state)
       state = AD_vehicle.reset_vehicle(state)
-      AD.entered_function("leave", "vehicle invalid, reset")
       return
     end
 
@@ -328,8 +321,6 @@ return function(common_path)
       
       local next_reserve_slot = table.remove(gdata.reserve_slots, 1)
       if next_reserve_slot then
-        AD.writeDebug("Path failed for vehicle %s. Retrying with group reserve slot at {%s, %s}!",
-                      {state.id, next_reserve_slot.x, next_reserve_slot.y})
         
         state.goal = next_reserve_slot
         state.last_target_goal = next_reserve_slot
@@ -338,7 +329,6 @@ return function(common_path)
         
         local bbox = vehicle and common_path.master_get_expanded_bounding_box(vehicle, state)
         common_path.request_path(state, bbox)
-        AD.entered_function("leave", "retrying with reserve slot from group pool")
         return
       end
     end
@@ -347,7 +337,6 @@ return function(common_path)
     local main_goal = (state.drive_mode == "convoy" and state.convoy_slot) or state.saved_main_goal or state.goal
     if not main_goal then
       common_path.advance_group_launch_queue(state)
-      AD.entered_function("leave", "no goal to repath")
       return
     end
     state.saved_main_goal = main_goal
@@ -424,15 +413,9 @@ return function(common_path)
       state.current_candidate_start = next_pair.start
       state.path_failure_retries = 0
 
-      AD.writeDebug("Cascading radial pairwise retry for vehicle %s: start=%s, goal=%s (remaining pairs: %s)",
-                    {state.id, next_pair.start and (next_pair.start.x .. "," .. next_pair.start.y) or "original",
-                     next_pair.goal and (next_pair.goal.x .. "," .. next_pair.goal.y) or "original",
-                     #state.radial_pairs})
-
       
       local bbox = vehicle and common_path.master_get_expanded_bounding_box and common_path.master_get_expanded_bounding_box(vehicle, state)
       common_path.request_path(state, bbox)
-      AD.entered_function("leave", "dispatched next radial pair")
       return
     end
 
@@ -467,9 +450,7 @@ return function(common_path)
       if not (AD_vehicle and AD_vehicle.can_start_rescue and AD_vehicle.can_start_rescue(vehicle, state)) then
         
         state.repath_after_tick = game.tick + 2
-        AD.writeDebug("Hot rescue budget limit reached for vehicle %s. Retrying in 2 ticks.", {state.id})
         common_path.advance_group_launch_queue(state)
-        AD.entered_function("leave", "hot rescue budget limit, retry in 2 ticks")
         return
       end
       
@@ -503,9 +484,6 @@ return function(common_path)
         if AD_vehicle and AD_vehicle.apply_vehicle_separation_aura then
           AD_vehicle.apply_vehicle_separation_aura(state)
         end
-        AD.writeDebug("Hot rescue for vehicle %s: routed to rescue waypoint at {%s, %s}.",
-                      {state.id, rescue_pt.x, rescue_pt.y})
-        AD.entered_function("leave", "hot rescue routed to clear rescue waypoint")
         return
       end
 
@@ -526,8 +504,6 @@ return function(common_path)
       if AD_vehicle and AD_vehicle.apply_vehicle_separation_aura then
         AD_vehicle.apply_vehicle_separation_aura(state)
       end
-      AD.writeDebug("Hot rescue for vehicle %s: persistent aura rescue push active.", {state.id})
-      AD.entered_function("leave", "hot rescue aura push active")
       return
     end
 
@@ -597,7 +573,6 @@ return function(common_path)
     AD_vehicle.notify(state, {"AUTODRIVE-messages.no-path"})
     
     common_path.advance_group_launch_queue(state)
-    AD.entered_function("leave", "all radial pairs failed, destination unreachable, goal cleared, vehicle stopped")
   end
 
   

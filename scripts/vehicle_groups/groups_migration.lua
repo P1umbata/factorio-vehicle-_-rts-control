@@ -7,13 +7,8 @@ return function(vgroups)
 
   
   vgroups.migrate_groups = function(old_name, new_name, old_vehicle_groups)
-    AD.entered_function({old_name, new_name, old_vehicle_groups})
 
-    AD.assert(old_name, "string", "name for old force")
-    AD.assert(new_name, "string", "name for new force")
-    AD.assert(old_vehicle_groups, "table", "list of old vehicle groups")
     if not next(old_vehicle_groups) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "got no vehicle groups for force "..AD.enquote(old_name))
       return
     end
 
@@ -115,7 +110,6 @@ return function(vgroups)
       end
     end
 
-    AD.entered_function("leave")
   end
 
 end

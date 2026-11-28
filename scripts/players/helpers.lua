@@ -3,20 +3,14 @@ return function(common_player)
 
   
   common_player.nag = function(player)
-    AD.entered_function({player})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player_specification")
-    end
 
     if GCKI then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "GCKI is active")
       return
     end
 
     if not player.connected then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "player is not connected")
       return
     end
 
@@ -25,27 +19,17 @@ return function(common_player)
 
     p_data.nag_count = p_data.nag_count or 0
 
-    AD.writeDebug("Nagged %g times.", {p_data.nag_count})
     if p_data.nag_count < 3 then
-      AD.writeDebug("Nagging player: %s", { {"", {"AUTODRIVE-misc.no_GCKI"}} })
       player.print({"AUTODRIVE-misc.no_GCKI"}, {r = 1, a=.1})
       p_data.nag_count = p_data.nag_count + 1
-    else
-      AD.writeDebug("Already nagged player %g times -- not printing message!",
-                    {p_data.nag_count})
-    end
+end
 
-    AD.entered_function("leave")
   end
 
   
   common_player.get_user_settings = function(player)
-    AD.entered_function({player})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, player and " valid player" or "player specification")
-    end
 
     local p = player.index
     local s = player.mod_settings
@@ -58,31 +42,20 @@ return function(common_player)
     ps.render_color_GCKI  = GCKI and AD.get_setting_value(s["GCKI-render_color"]) or nil
 
     local color           = ps.render_color_GCKI or ps.render_color_AD
-    ps.render_color       = color or AD.arg_err(color, "color")
+    ps.render_color       = color
 
     if GCKI and not AD.compare_colors(ps.render_color_AD, ps.render_color_GCKI) then
       player.mod_settings["autodrive-render-color"].value = ps.render_color_GCKI
     end
 
-    AD.entered_function("leave")
   end
 
   
   common_player.player_control = function(player)
-    AD.entered_function({player})
 
     player = AD.ascertain_player(player)
-    do
-      local reason
-      if not (player and player.valid) then
-        reason = string.format("%s player!", {player and "not a valid" or "no"})
-      elseif not player.cursor_stack then
-        reason = AD.argprint(player).." has no cursor_stack!"
-      end
-      if reason then
-        AD.entered_function(AD.EMPTY_TAB, "leave", reason)
-        return
-      end
+    if not (player and player.valid) or not player.cursor_stack then
+      return
     end
 
     local ret
@@ -98,9 +71,7 @@ return function(common_player)
     end
 
     if is_unlocked then
-      if player.clear_cursor() then
-        
-      else
+      if not player.clear_cursor() then
         player.surface.spill_item_stack({
           position = player.position,
           stack = player.cursor_stack,
@@ -118,23 +89,16 @@ return function(common_player)
       AD_force.set_shortcut_available(force)
     end
 
-    AD.entered_function("leave")
     return ret
   end
 
   
   common_player.init_player = function(player)
-    AD.entered_function({player})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
 
     local force = player.force
     if table_size(force.players) == 1 then
-      AD.writeDebug("%s is the first player on %s. Initializing force data!",
-                    {AD.argprint(player), AD.argprint(force)})
       AD_force.init_force_data(force)
     end
 
@@ -154,16 +118,13 @@ return function(common_player)
       end
     end
 
-    AD.entered_function("leave")
   end
 
   
   common_player.remove_player = function(player)
-    AD.entered_function({player})
 
     player = AD.ascertain_player(player)
     if not (player and player.valid) then
-      AD.entered_function({player}, "leave", "argument doesn't specify a valid player")
       return
     end
 
@@ -199,6 +160,5 @@ return function(common_player)
       mod.player_data[p] = nil
     end
 
-    AD.entered_function("leave")
   end
 end

@@ -127,9 +127,6 @@ return function(common_path)
       end
     end
 
-    AD.writeDebug("Request %s (mode %s) enqueued for engine pathfind (Queue length: %s)",
-                  {vid, request_mode, #mod.path_engine_queue})
-
     return state or entry
   end
 
@@ -209,19 +206,17 @@ return function(common_path)
       if surf then
         
         local is_stale = false
-        if state and item.order_generation and state.order_generation and item.order_generation ~= state.order_generation then
+        if state and state.pending_stop ~= nil then
+          is_stale = true
+        elseif state and item.order_generation and state.order_generation and item.order_generation ~= state.order_generation then
           is_stale = true
         elseif (item.mode == "standard" or item.mode == "spider") and state and not state.is_awaiting_queue and not state.is_awaiting_engine_path then
           is_stale = true
         end
 
         if is_stale then
-          AD.writeDebug("Dropping stale path queue request for vehicle %s (mode %s, item gen %s vs state gen %s)",
-                        {vid, item.mode, item.order_generation, state and state.order_generation})
         
         elseif game.tick > item.timeout_tick then
-          AD.writeDebug("Request %s (mode %s) path queue timeout (>%s ticks).",
-                        {vid, item.mode, QUEUE_TIMEOUT_TICKS})
           if item.mode == "standard" or item.mode == "spider" then
             if state then
               state.is_awaiting_queue = nil
@@ -256,26 +251,21 @@ return function(common_path)
               mod.convoy_trunk_requests[req_id] = cid
               local cdata = mod.active_convoys and mod.active_convoys[cid]
               if cdata then cdata.trunk_request_id = req_id end
-              AD.writeDebug("Dispatched engine Convoy Trunk Request #%s for convoy %s", {req_id, cid})
             elseif item.mode == "convoy_entry" then
               mod.convoy_entry_requests = mod.convoy_entry_requests or {}
               mod.convoy_entry_requests[req_id] = item.extra_data
               if state then state.is_awaiting_queue = nil end
-              AD.writeDebug("Dispatched engine Convoy Entry Detour #%s for vehicle %s", {req_id, vid})
             elseif item.mode == "convoy_exit" then
               mod.convoy_exit_requests = mod.convoy_exit_requests or {}
               mod.convoy_exit_requests[req_id] = item.extra_data
               if state then state.is_awaiting_queue = nil end
-              AD.writeDebug("Dispatched engine Convoy Exit Detour #%s for vehicle %s", {req_id, vid})
             elseif item.mode == "convoy_extension" then
               mod.convoy_extension_requests = mod.convoy_extension_requests or {}
               mod.convoy_extension_requests[req_id] = item.extra_data
-              AD.writeDebug("Dispatched engine Convoy Extension #%s for convoy %s", {req_id, item.extra_data and item.extra_data.convoy_id})
             elseif item.mode == "path_extension" then
               mod.path_extension_requests = mod.path_extension_requests or {}
               mod.path_extension_requests[req_id] = item.extra_data
               if state then state.is_awaiting_queue = nil end
-              AD.writeDebug("Dispatched engine Path Extension #%s for vehicle %s", {req_id, vid})
             else
               
               if state then
@@ -291,8 +281,6 @@ return function(common_path)
               mod.path_request_modes[req_id] = item.mode
               mod.path_request_generations = mod.path_request_generations or {}
               mod.path_request_generations[req_id] = item.order_generation or (state and state.order_generation)
-              AD.writeDebug("Dispatched engine path request #%s for vehicle %s (Remaining tick budget: %s)",
-                            {req_id, vid, remaining_budget})
             end
           else
             
@@ -303,8 +291,6 @@ return function(common_path)
                 mod.queued_engine_vehicles[vid] = true
               end
               remaining_budget = remaining_budget - 1
-              AD.writeDebug("Engine path request returned nil for %s (retry %s/3). Re-queued.",
-                            {vid, item.retry_count})
             else
               if item.mode == "standard" or item.mode == "spider" then
                 if state then

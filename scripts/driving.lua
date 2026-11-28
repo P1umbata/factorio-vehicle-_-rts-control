@@ -1,4 +1,3 @@
-AD.entered_file()
 
 local driving = {}
 
@@ -17,8 +16,7 @@ require("scripts.driving.wait_conditions")(driving)
 require("scripts.driving.aura_dispatch")(driving)
 require("scripts.driving.pathless")(driving)
 require("scripts.driving.shadow_timers")(driving)
+require("scripts.driving.pending_stop")(driving)
 require("scripts.driving.tick_vehicle")(driving)
-
-AD.entered_file("leave")
 
 return driving

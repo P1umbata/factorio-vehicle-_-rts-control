@@ -93,8 +93,11 @@ end
 
 local enabled_tick, enabled = -1, true
 local function is_enabled(tick)
+  if mod and mod.settings and mod.settings.separation_enabled ~= nil then
+    return mod.settings.separation_enabled
+  end
   if enabled_tick ~= tick then
-    local s = settings.global["autodrive-separation-enabled"]
+    local s = settings and settings.global and settings.global["autodrive-separation-enabled"]
     enabled_tick, enabled = tick, (not s or s.value) and true or false
   end
   return enabled
@@ -214,7 +217,6 @@ local function snapshot(entity, id, tick, name)
         parked = (not driven) and abs_speed < 0.01,
         state = ns,
       }
-      rec.view = {__index = rec}
     else
       rec = false
     end
@@ -239,91 +241,107 @@ local function moved_itself(id, tick, orientation, speed)
 end
 
 
+local SECTOR_SIZE = 64
+local SECTOR_GC_INTERVAL = 1800
+local SECTOR_TTL = 600
 local ignored_names = {}
-local function shared_index(vehicle, sep, pos, tick)
+
+local function scan_sector(surface, sec, sx, sy, tick)
+  local x1, y1 = sx * SECTOR_SIZE, sy * SECTOR_SIZE
+  local x2, y2 = x1 + SECTOR_SIZE, y1 + SECTOR_SIZE
+  local found = surface.find_entities_filtered{area = {{x1, y1}, {x2, y2}}, type = "car"}
+  local ents, ids, names, forces = {}, {}, {}, {}
+  local k = 0
+  for i = 1, #found do
+    local e = found[i]
+    local name = e.name
+    local ignored = ignored_names[name]
+    if ignored == nil then
+      ignored = is_flying_or_spider(e) or is_excluded_proxy(e)
+      ignored_names[name] = ignored
+      if not ignored then
+        dims_of(e)
+      end
+    end
+    if not ignored then
+      k = k + 1
+      ents[k], ids[k], names[k], forces[k] = e, e.unit_number, name, e.force_index
+    end
+  end
+  sec.ents, sec.ids, sec.names, sec.forces = ents, ids, names, forces
+  sec.tick = tick
+end
+
+local function scan(sep, vehicle, pos, stop_dist, my_id, tick)
+  if sep.near and sep.near_ids and type(sep.scan_tick) == "number" and tick >= sep.scan_tick and (tick - sep.scan_tick) < SCAN_INTERVAL then return end
+  sep.scan_tick = tick
+  local radius = math.min(SCAN_MAX, SCAN_BASE + stop_dist)
+  local near, ids = {}, {}
+
   local all = mod.sep_index
   if not all then
     all = {}
     mod.sep_index = all
   end
   local surface_index = vehicle.surface_index
-  local idx = all[surface_index]
-  if not (idx and type(idx.tick) == "number") then
-    idx = {tick = -1000}
-    all[surface_index] = idx
-  end
-  if not idx.nx1 then
-    idx.nx1, idx.nx2, idx.ny1, idx.ny2 = pos.x, pos.x, pos.y, pos.y
-  else
-    if pos.x < idx.nx1 then idx.nx1 = pos.x elseif pos.x > idx.nx2 then idx.nx2 = pos.x end
-    if pos.y < idx.ny1 then idx.ny1 = pos.y elseif pos.y > idx.ny2 then idx.ny2 = pos.y end
-  end
-  if tick < idx.tick or tick - idx.tick >= SCAN_INTERVAL then
-    local x1, y1 = idx.nx1 - INDEX_MARGIN, idx.ny1 - INDEX_MARGIN
-    local x2, y2 = idx.nx2 + INDEX_MARGIN, idx.ny2 + INDEX_MARGIN
-    local found = vehicle.surface.find_entities_filtered{area = {{x1, y1}, {x2, y2}}, type = "car"}
-    local ents, ids, names, forces = {}, {}, {}, {}
-    local k = 0
-    for i = 1, #found do
-      local e = found[i]
-      local name = e.name
-      local ignored = ignored_names[name]
-      if ignored == nil then
-        ignored = is_flying_or_spider(e) or is_excluded_proxy(e)
-        ignored_names[name] = ignored
-        if not ignored then
-          dims_of(e)
-        end
-      end
-      if not ignored then
-        k = k + 1
-        ents[k], ids[k], names[k], forces[k] = e, e.unit_number, name, e.force_index
+  local surf_idx = all[surface_index]
+  if not surf_idx or not surf_idx.sectors then
+    surf_idx = { sectors = {}, last_gc_tick = tick }
+    all[surface_index] = surf_idx
+  elseif type(surf_idx.last_gc_tick) ~= "number" or tick < surf_idx.last_gc_tick or (tick - surf_idx.last_gc_tick) >= SECTOR_GC_INTERVAL then
+    surf_idx.last_gc_tick = tick
+    local sectors = surf_idx.sectors
+    for skey, sec in pairs(sectors) do
+      if type(sec.tick) ~= "number" or tick < sec.tick or (tick - sec.tick) > SECTOR_TTL then
+        sectors[skey] = nil
       end
     end
-    idx.ents, idx.ids, idx.names, idx.forces = ents, ids, names, forces
-    idx.x1, idx.y1, idx.x2, idx.y2 = x1, y1, x2, y2
-    idx.tick = tick
-    idx.nx1, idx.nx2, idx.ny1, idx.ny2 = pos.x, pos.x, pos.y, pos.y
   end
-  return idx
-end
 
-local function scan(sep, vehicle, pos, stop_dist, my_id, tick)
-  if sep.near and sep.near_ids and sep.scan_tick and (tick - sep.scan_tick) < SCAN_INTERVAL then return end
-  sep.scan_tick = tick
-  local radius = math.min(SCAN_MAX, SCAN_BASE + stop_dist)
-  local near, ids = {}, {}
-  local idx = shared_index(vehicle, sep, pos, tick)
-  if idx.ids and pos.x - radius >= idx.x1 and pos.x + radius <= idx.x2
-     and pos.y - radius >= idx.y1 and pos.y + radius <= idx.y2 then
-    local my_force = vehicle.force_index
-    local reach2 = (radius + 3) * (radius + 3)
-    local all_ents, all_ids, all_names, all_forces = idx.ents, idx.ids, idx.names, idx.forces
-    for i = 1, #all_ids do
-      local id = all_ids[i]
-      if id ~= my_id then
-        local rec = snapshot(all_ents[i], id, tick, all_names[i])
-        if rec then
-          local dx, dy = rec.x - pos.x, rec.y - pos.y
-          if dx * dx + dy * dy <= reach2 then
-            local their_force = all_forces[i]
-            if their_force == my_force or not game.forces[my_force].is_enemy(game.forces[their_force]) then
-              near[#near + 1] = all_ents[i]
-              ids[#ids + 1] = id
+  local reach_r = radius + 3
+  local min_sx = math.floor((pos.x - reach_r) / SECTOR_SIZE)
+  local max_sx = math.floor((pos.x + reach_r) / SECTOR_SIZE)
+  local min_sy = math.floor((pos.y - reach_r) / SECTOR_SIZE)
+  local max_sy = math.floor((pos.y + reach_r) / SECTOR_SIZE)
+  local sectors = surf_idx.sectors
+  local surface = vehicle.surface
+  local my_force_idx = vehicle.force_index
+  local my_force_obj = game.forces[my_force_idx]
+  local reach2 = reach_r * reach_r
+  local seen = nil
+
+  for sy = min_sy, max_sy do
+    for sx = min_sx, max_sx do
+      local skey = (sy + 100000) * 200001 + (sx + 100000)
+      local sec = sectors[skey]
+      if not sec then
+        sec = { tick = -1000 }
+        sectors[skey] = sec
+      end
+      if type(sec.tick) ~= "number" or tick < sec.tick or (tick - sec.tick) >= SCAN_INTERVAL then
+        scan_sector(surface, sec, sx, sy, tick)
+      end
+      local all_ids = sec.ids
+      if all_ids and #all_ids > 0 then
+        local all_ents, all_names, all_forces = sec.ents, sec.names, sec.forces
+        for i = 1, #all_ids do
+          local id = all_ids[i]
+          if id ~= my_id and (not seen or not seen[id]) then
+            seen = seen or {}
+            seen[id] = true
+            local rec = snapshot(all_ents[i], id, tick, all_names[i])
+            if rec then
+              local dx, dy = rec.x - pos.x, rec.y - pos.y
+              if dx * dx + dy * dy <= reach2 then
+                local their_force = all_forces[i]
+                if their_force == my_force_idx or not my_force_obj.is_enemy(game.forces[their_force]) then
+                  near[#near + 1] = all_ents[i]
+                  ids[#ids + 1] = id
+                end
+              end
             end
           end
         end
-      end
-    end
-  else
-    local found = vehicle.surface.find_entities_filtered{position = pos, radius = radius, type = "car"}
-    local my_force = vehicle.force
-    for i = 1, #found do
-      local e = found[i]
-      local id = e.unit_number
-      if id ~= my_id and not is_flying_or_spider(e) and not is_excluded_proxy(e) and not my_force.is_enemy(e.force) then
-        near[#near + 1] = e
-        ids[#ids + 1] = id
       end
     end
   end
@@ -399,12 +417,15 @@ local function observe(sep, state, my_id, my_d, px, py, my_vx, my_vy, my_speed, 
         end
       end
       if keep then
-        local n = setmetatable({
+        list[#list + 1] = {
+          id = id, x = rec.x, y = rec.y, o = rec.o,
+          vx = rec.vx, vy = rec.vy, fx = rec.fx, fy = rec.fy, sx = rec.sx, sy = rec.sy,
+          w = rec.w, l = rec.l, r = rec.r,
+          driven = driven, parked = rec.parked,
           same_convoy = same_convoy, reach = reach, yields = yields, avoid = avoid, boxed = boxed,
           box_x = rec.hw + my_r, box_y = rec.hl + my_r,
           strict = (sep.strict_id == id and sep.strict_until and sep.strict_until > tick) and true or false,
-        }, rec.view)
-        list[#list + 1] = n
+        }
       end
       local turn_reach = my_r + rec.r + 0.15
       if dist2 < turn_reach * turn_reach then
@@ -505,25 +526,80 @@ local function scan_static_corridor(vehicle, state, pos, dir_x, dir_y, start_off
     v_mask_layers = v_mask_layers,
   }
   local margin = clearance_r + 1.5
-  local found = surface.find_entities_filtered{
-    area = {
-      { math.min(sx, ex) - margin, math.min(sy, ey) - margin },
-      { math.max(sx, ex) + margin, math.max(sy, ey) + margin },
+  local area_min_x = math.min(sx, ex) - margin
+  local area_max_x = math.max(sx, ex) + margin
+  local area_min_y = math.min(sy, ey) - margin
+  local area_max_y = math.max(sy, ey) + margin
+
+  local filter_types = AD_collision and AD_collision.get_non_obstacle_filter_types and AD_collision.get_non_obstacle_filter_types(true)
+  local found
+  if filter_types and #filter_types > 0 then
+    found = surface.find_entities_filtered{
+      area = { { area_min_x, area_min_y }, { area_max_x, area_max_y } },
+      type = filter_types,
+      invert = true,
     }
-  }
+  else
+    found = surface.find_entities_filtered{
+      area = { { area_min_x, area_min_y }, { area_max_x, area_max_y } }
+    }
+  end
+
+  local obs_boxes = {}
+  for i = 1, #found do
+    local ent = found[i]
+    if ent.valid and ent.type ~= "car" and ent.type ~= "spider-vehicle"
+       and AD_collision and AD_collision.master_is_obstacle(ent, vehicle, opts) then
+      local min_x, max_x, min_y, max_y = AD_collision.master_get_entity_world_bbox(ent)
+      if min_x then
+        obs_boxes[#obs_boxes + 1] = { min_x = min_x, max_x = max_x, min_y = min_y, max_y = max_y }
+      end
+    end
+  end
+
   local steps = math.max(1, math.ceil(dist / 0.5))
+  local need_tile_steps = true
+  local tile_mask = (resolved_mtype == "ground") and "water_tile"
+                 or ((resolved_mtype == "water") and "ground_tile" or nil)
+  if tile_mask then
+    local t_min_x = math.min(sx, ex) - clearance_r
+    local t_max_x = math.max(sx, ex) + clearance_r
+    local t_min_y = math.min(sy, ey) - clearance_r
+    local t_max_y = math.max(sy, ey) + clearance_r
+    local ok, t_count = pcall(surface.count_tiles_filtered, {
+      area = { { t_min_x, t_min_y }, { t_max_x, t_max_y } },
+      collision_mask = tile_mask,
+      limit = 1
+    })
+    if ok and t_count == 0 then
+      local first_x = sx + (ex - sx) / steps
+      local first_y = sy + (ey - sy) / steps
+      if is_tile_area_blocked(surface, first_x, first_y, clearance_r, resolved_mtype, v_mask_layers) then
+        return false, find_first and (dist / steps) or nil
+      end
+      if steps > 1 and is_tile_area_blocked(surface, ex, ey, clearance_r, resolved_mtype, v_mask_layers) then
+        return false, find_first and dist or nil
+      end
+      need_tile_steps = false
+    end
+  end
+
+  if #obs_boxes == 0 and not need_tile_steps then
+    return true, nil
+  end
+
+  local dist_coords = AD_collision and AD_collision.dist_to_bbox_coords
   for s = 1, steps do
     local r = s / steps
-    local pt = { x = sx + (ex - sx) * r, y = sy + (ey - sy) * r }
+    local px = sx + (ex - sx) * r
+    local py = sy + (ey - sy) * r
     local hit_dist = find_first and (dist * r) or nil
-    if is_tile_area_blocked(surface, pt.x, pt.y, clearance_r, resolved_mtype, v_mask_layers) then
+    if need_tile_steps and is_tile_area_blocked(surface, px, py, clearance_r, resolved_mtype, v_mask_layers) then
       return false, hit_dist
     end
-    for i = 1, #found do
-      local ent = found[i]
-      if ent.valid and ent.type ~= "car" and ent.type ~= "spider-vehicle"
-         and AD_collision and AD_collision.master_is_obstacle(ent, vehicle, opts)
-         and Validator.dist_to_bbox(pt, ent) < clearance_r then
+    for i = 1, #obs_boxes do
+      local ob = obs_boxes[i]
+      if dist_coords(px, py, ob.min_x, ob.max_x, ob.min_y, ob.max_y) < clearance_r then
         return false, hit_dist
       end
     end
@@ -543,6 +619,36 @@ local function corridor_clear(vehicle, state, pos, dir_x, dir_y, dist, my_r, mty
     )
   end
   local ok = scan_static_corridor(vehicle, state, pos, dir_x, dir_y, 0, dist, my_r, false, mtype)
+  return ok
+end
+
+local CORRIDOR_CACHE_TTL = 8
+local OBS_CACHE_TTL = 6
+
+local function get_cached_static_check(sep, cache_field, gc_field, vehicle, state, pos, cx, cy, check_dist, my_r, mtype, tick, force_recheck, use_raycast)
+  local cache = sep[cache_field]
+  if not cache or (tick - (sep[gc_field] or 0)) >= 60 then
+    cache = {}
+    sep[cache_field] = cache
+    sep[gc_field] = tick
+  end
+  local ang = math.atan2(cy, cx)
+  local bin = math.floor(((ang % TWO_PI) / TWO_PI) * 48 + 0.5) % 48
+  if not force_recheck then
+    local entry = cache[bin]
+    if entry and (tick - entry.tick) < CORRIDOR_CACHE_TTL then
+      local dx, dy = pos.x - entry.x, pos.y - entry.y
+      if (dx * dx + dy * dy) <= 0.25 then
+        if (entry.ok and check_dist <= entry.dist + 0.35) or (not entry.ok and check_dist >= entry.dist - 0.35) then
+          return entry.ok
+        end
+      end
+    end
+  end
+  local ok = use_raycast
+    and corridor_clear(vehicle, state, pos, cx, cy, check_dist, my_r, mtype)
+    or scan_static_corridor(vehicle, state, pos, cx, cy, 0, check_dist, my_r, false, mtype)
+  cache[bin] = { tick = tick, x = pos.x, y = pos.y, dist = check_dist, ok = ok }
   return ok
 end
 
@@ -804,7 +910,7 @@ return function(driving)
                   local reach = math.min(dev_look, 2 * my_r + 1)
                   local far = reach + math.min(8, stop_dist) + 2
                   local check_dist = math.min(far, math.max(reach, wlen + 1))
-                  ok = corridor_clear(vehicle, state, pos, cx, cy, check_dist, my_r, mtype)
+                  ok = get_cached_static_check(sep, "corridor_cache", "corridor_cache_gc", vehicle, state, pos, cx, cy, check_dist, my_r, mtype, tick, recheck, true)
                   if recheck then sep.probe_tick = tick end
                   if not ok then
                     bad = bad or {}
@@ -835,7 +941,7 @@ return function(driving)
                 if free_run(pos.x, pos.y, cx, cy, eval_speed, list, SQUEEZE_MARGIN, dev_look) >= dev_look then
                   local reach = math.min(dev_look, 2 * my_r + 1)
                   local check_dist = math.min(reach + 4, math.max(reach, wlen + 1))
-                  if scan_static_corridor(vehicle, state, pos, cx, cy, 0, check_dist, my_r, false, mtype) then
+                  if get_cached_static_check(sep, "squeeze_cache", "squeeze_cache_gc", vehicle, state, pos, cx, cy, check_dist, my_r, mtype, tick, false, false) then
                     best_k = k
                     squeeze = "round"
                     break
@@ -953,7 +1059,18 @@ return function(driving)
     local obs_cap = nil
     if (sep.swerve or math.abs(bias) > 0.005) and wlen > 0.05 and speed >= -0.005 then
       local obs_look = math.min(stop_dist + COMFORT_BUFFER + 2, math.max(4, wlen + 1))
-      local obs_ok, obs_hit_d = scan_static_corridor(vehicle, state, pos, mx, my, my_d.hl, obs_look, my_d.hw + 0.15, true, mtype)
+      local obs_cache = sep.obs_cache
+      local obs_ang = math.atan2(my, mx)
+      local obs_bin = math.floor(((obs_ang % TWO_PI) / TWO_PI) * 48 + 0.5) % 48
+      local obs_ok, obs_hit_d
+      if obs_cache and obs_cache.bin == obs_bin and (tick - obs_cache.tick) < OBS_CACHE_TTL
+         and ((pos.x - obs_cache.x)^2 + (pos.y - obs_cache.y)^2) <= 0.0625
+         and ((obs_cache.ok and obs_look <= obs_cache.dist + 0.25) or (not obs_cache.ok and obs_look >= (obs_cache.hit_d or 0))) then
+        obs_ok, obs_hit_d = obs_cache.ok, obs_cache.hit_d
+      else
+        obs_ok, obs_hit_d = scan_static_corridor(vehicle, state, pos, mx, my, my_d.hl, obs_look, my_d.hw + 0.15, true, mtype)
+        sep.obs_cache = { bin = obs_bin, tick = tick, x = pos.x, y = pos.y, dist = obs_look, ok = obs_ok, hit_d = obs_hit_d }
+      end
       if not obs_ok then
         terrain_ahead = true
         if sep.pick then

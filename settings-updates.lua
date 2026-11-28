@@ -1,4 +1,3 @@
-AD.entered_file()
 
 
 
@@ -46,21 +45,17 @@ local mod_settings = {
 
 
 
-
 local setting
 
 for m_name, m_settings in pairs(mod_settings) do
   
   if mods[m_name] then
-    AD.writeDebugNewBlock("Adjusting settings of mod %s!", {AD.enquote(m_name)})
 
     for s_name, s_data in pairs(m_settings) do
-      AD.writeDebug("Checking setting %s", {AD.enquote(s_name)})
       setting = data.raw[s_data.type][s_name]
 
       
       if setting then
-        AD.writeDebug("Updating setting!")
         
         if s_data.hidden ~= nil then
           setting.hidden = s_data.hidden
@@ -73,17 +68,12 @@ for m_name, m_settings in pairs(mod_settings) do
 
       
       
-      else
-        AD.arg_err(AD.enquote(s_name), s_data.type)
-      end
+end
     end
 
   
-  else
-    AD.writeDebug("Mod %s is not active!", {AD.enquote(m_name)})
-  end
+end
 
 end
 
 
-AD.entered_file("leave")

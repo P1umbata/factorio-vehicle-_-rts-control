@@ -44,9 +44,6 @@ return function(driving)
       elseif vehicle and vehicle.valid and vehicle.autopilot_destination then
         vehicle.autopilot_destination = nil
       end
-      if AD.is_debug then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "waiting for launch queue turn")
-      end
       return
     end
 
@@ -54,9 +51,6 @@ return function(driving)
     if state.drive_mode == "convoy" and (state.convoy_status == "waiting_master_path" or state.convoy_status == "waiting_launch_turn" or state.convoy_status == "waiting_entry_path" or state.convoy_status == "waiting_departure") then
       if not state.is_spider then
         AD_vehicle.brake(state, {allow_other_direction = true})
-      end
-      if AD.is_debug then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "convoy vehicle waiting for master path or launch turn")
       end
       return
     end
@@ -82,15 +76,9 @@ return function(driving)
       state.radius = 0.5
       local bbox = AD_path and AD_path.master_get_expanded_bounding_box and AD_path.master_get_expanded_bounding_box(vehicle, state)
       AD_path.request_path(state, bbox)
-      if AD.is_debug then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "re-requesting path")
-      end
       return
     end
 
-    if AD.is_debug then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no path")
-    end
   end
 
 end

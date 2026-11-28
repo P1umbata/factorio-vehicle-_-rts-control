@@ -12,16 +12,9 @@ return function(driving)
   
   driving.tick_vehicle = function(state)
     
-    if AD.is_debug then
-      AD.entered_function({state})
-      AD.assert(state, "table", "vehicle state")
-    end
 
     
     local vehicle = state.entity
-    if AD.is_debug then
-      AD.show("vehicle", vehicle)
-    end
 
     
     if vehicle and vehicle.valid then
@@ -59,14 +52,8 @@ return function(driving)
         end
       end
 
-      if AD.is_debug then
-        AD.writeDebug("Must remove entry for vehicle %s!", {state.id})
-      end
       
       AD_vehicle.remove_vehicle(state)
-      if AD.is_debug then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "valid vehicle")
-      end
       return
     end
 
@@ -78,18 +65,17 @@ return function(driving)
 
     
     if driving.handle_player_override and driving.handle_player_override(state, vehicle) then
-      if AD.is_debug then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "player WASD override hijacked vehicle control")
-      end
       return
     end
 
     
     local v_driver = vehicle.get_driver()
     if v_driver and v_driver.valid and v_driver.name and v_driver.name:find("%-_%-") then
-      if AD.is_debug then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "external AI driver active in vehicle")
-      end
+      return
+    end
+
+    
+    if driving.handle_pending_stop and driving.handle_pending_stop(state, vehicle) then
       return
     end
 
@@ -167,14 +153,8 @@ return function(driving)
 
     
     if driving.handle_navigation(state, vehicle) then
-      if AD.is_debug then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "navigation step done")
-      end
       return
     end
 
-    if AD.is_debug then
-      AD.entered_function("leave")
-    end
   end
 end

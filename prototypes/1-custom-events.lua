@@ -1,4 +1,3 @@
-AD.entered_file()
 
 
 
@@ -10,9 +9,6 @@ for e, e_name in pairs(AD.custom_events) do
     name = e_name,
   }
   data:extend({event})
-  AD.created_msg(event)
 end
 
 
-
-AD.entered_file("leave")

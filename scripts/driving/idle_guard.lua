@@ -34,7 +34,7 @@ return function(driving)
           vehicle.speed = 0
         end
       elseif mtype == "flying" and vehicle.type == "car" and vehicle.friction_modifier and vehicle.friction_modifier < 50.0 and not (vehicle.name and vehicle.name:find("raven2")) then
-        pcall(function() vehicle.friction_modifier = 50.0 end)
+        vehicle.friction_modifier = 50.0
       elseif mtype ~= "flying" and AD_vehicle and AD_vehicle.restore_base_friction then
         AD_vehicle.restore_base_friction(vehicle, state)
       end
@@ -55,7 +55,8 @@ return function(driving)
   
   
   driving.is_vehicle_idle = function(state, vehicle)
-    local is_active = (state.path and #state.path > 0)
+    local is_active = (state.pending_stop ~= nil)
+                   or (state.path and #state.path > 0)
                    or state.goal
                    or state.follow
                    or state.follow_vehicle_id
@@ -80,9 +81,6 @@ return function(driving)
     if not is_active then
       if state.thought_corners and AD_sensors and AD_sensors.thought and AD_sensors.thought.destroy_thought then
         AD_sensors.thought.destroy_thought(state)
-      end
-      if AD.is_debug then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "idle stationary vehicle")
       end
       return true
     end

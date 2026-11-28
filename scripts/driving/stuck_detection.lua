@@ -375,6 +375,11 @@ return function(driving)
       return 0
     end
 
+    local tick = game and game.tick
+    if tick and state._stuck_eval_tick == tick and state.stuck_level ~= nil then
+      return state.stuck_level
+    end
+
     if is_flying_or_spider(vehicle, state) then
       state.stuck_monitoring_until = nil
       state.stuck_ticks = 0
@@ -383,12 +388,14 @@ return function(driving)
       state.stuck_points = 0
       state.stuck_level = 0
       state.stationary_ticks = 0
+      state._stuck_eval_tick = tick
       clear_stuck_gauge(state)
       return 0
     end
 
     local score = calculate_stuck_score(state, vehicle)
     state.stuck_level = score
+    state._stuck_eval_tick = tick
 
     if state.goal and not state.arrived and score > 0 then
       render_stuck_circular_gauge(vehicle, state, score)
@@ -420,6 +427,7 @@ return function(driving)
     state.stuck_ticks = 0
     state.unstick_attempts = 0
     state.last_unstick_attempt_tick = nil
+    state._stuck_eval_tick = nil
     state.last_stuck_tick = game.tick
     state.is_obstacle_escaping = nil
     state.bounced_positions = nil
@@ -467,6 +475,7 @@ return function(driving)
         state.stuck_points = 0
         state.stuck_level = 0
         state.stationary_ticks = 0
+        state._stuck_eval_tick = game and game.tick
         clear_stuck_gauge(state)
       end
       return 0

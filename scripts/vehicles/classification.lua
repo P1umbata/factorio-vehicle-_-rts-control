@@ -301,8 +301,6 @@ return function(common_vehicle)
 
   
   common_vehicle.is_autodrive_vehicle = function(vehicle)
-    AD.entered_function({vehicle})
-    AD.assert(vehicle, {"LuaEntity", "nil"}, "vehicle, or nil")
 
     local v = vehicle
     if not (v and v.valid) then return false end
@@ -318,25 +316,19 @@ return function(common_vehicle)
     end
     local ret = (map[v.type] and map[v.type][v.name]) or false
 
-    AD.show("Vehicle is of a valid prototype", ret and true)
     return ret
   end
 
   
   common_vehicle.is_GCKI_vehicle = function(vehicle)
-    AD.entered_function({vehicle})
-    AD.assert(vehicle, {"LuaEntity", "nil"}, "entity or nil")
     local ret = vehicle and vehicle.valid and mod.GCKI_prototypes and mod.GCKI_prototypes[vehicle.name]
-    AD.show("Vehicle is supported by GCKI", ret or false)
     return ret
   end
 
   
   common_vehicle.is_car = function(state)
-    AD.entered_function({state})
     local vehicle = state and state.entity
     local is_car = vehicle and vehicle.valid and (vehicle.type == "car")
-    AD.entered_function("leave")
     return is_car
   end
 

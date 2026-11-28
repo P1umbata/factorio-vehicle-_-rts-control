@@ -65,7 +65,6 @@ return function(convoy)
     )
 
     if is_direct_clear then
-      AD.writeDebug("Convoy %s direct trunk extension approved (0-tick)! Extending trunk immediately.", {convoy_data.id})
       if AD_path and AD_path.subdivide_long_segments then
         direct_ext = AD_path.subdivide_long_segments(direct_ext, 5.0)
       end
@@ -94,8 +93,6 @@ return function(convoy)
         if req_id then
           mod.convoy_extension_requests = mod.convoy_extension_requests or {}
           mod.convoy_extension_requests[req_id] = extra
-          AD.writeDebug("Requested Convoy Trunk Extension %s (req_id=%s) from {%s, %s} to Target {%s, %s}!",
-                        {convoy_data.id, req_id, start_pt.x, start_pt.y, next_order.target.x, next_order.target.y})
         end
       end
     end
@@ -115,7 +112,6 @@ return function(convoy)
     end
 
     if not event_data.path or #event_data.path == 0 then
-      AD.writeDebug("Convoy %s extension path failed! Triggering next queued or keeping existing path.", {convoy_data.id})
       if convoy_data.order_queue and #convoy_data.order_queue > 0 then
         convoy.request_next_trunk_extension(convoy_data)
       end
@@ -202,10 +198,12 @@ return function(convoy)
       end
     end
 
+    local prev_last_m = nil
     local master_start_k = 1
     if convoy_data.master_path and #convoy_data.master_path > 0 and #new_trunk_segment > 0 then
       local last_m = convoy_data.master_path[#convoy_data.master_path].position
       local first_m = new_trunk_segment[1].position
+      prev_last_m = last_m
       if last_m and first_m and dist_sq(last_m, first_m) < 0.25 then
         master_start_k = 2
       end
@@ -250,8 +248,10 @@ return function(convoy)
         convoy_data.patrol_leg_renderings[tgt_idx] = {}
       end
 
-      for k = 2, #new_trunk_segment do
+      local seg_loop_start = (master_start_k == 1 and prev_last_m) and 1 or 2
+      for k = seg_loop_start, #new_trunk_segment do
         local is_last = (k == #new_trunk_segment)
+        local from_pos = (k == 1) and prev_last_m or new_trunk_segment[k - 1].position
         local opt = {
           is_loop_waypoint = (convoy_data.is_patrol == true) and is_last or false,
           is_queue_waypoint = (not convoy_data.is_patrol) and is_last or false,
@@ -259,7 +259,7 @@ return function(convoy)
         if is_closing and is_last then
           opt.skip_dot = true
         end
-        local seg_idx = AD_path.append_convoy_trunk_segment(convoy_data, new_trunk_segment[k - 1].position, new_trunk_segment[k], leader_ent.surface, leader_ent.force, opt)
+        local seg_idx = AD_path.append_convoy_trunk_segment(convoy_data, from_pos, new_trunk_segment[k], leader_ent.surface, leader_ent.force, opt)
         new_trunk_segment[k].trunk_seg_idx = seg_idx
         if convoy_data.is_patrol and tgt_idx and seg_idx and convoy_data.trunk_segments and convoy_data.trunk_segments[seg_idx] then
           table.insert(convoy_data.patrol_leg_renderings[tgt_idx], convoy_data.trunk_segments[seg_idx])
@@ -758,13 +758,7 @@ return function(convoy)
       end
 
       if state.path then
-        local has_a1_wp = false
-        for _, wp in ipairs(state.path) do
-          if wp.is_throat_in then
-            has_a1_wp = true
-            break
-          end
-        end
+        local has_a1_wp = convoy.has_path_flag and convoy.has_path_flag(state, "is_throat_in") or false
         if not has_a1_wp and d_to_a1 >= min_clear_dist then
           cleared_a1 = true
         end
@@ -919,7 +913,6 @@ return function(convoy)
         if not convoy_data.patrol_finalized and convoy.finalize_convoy_patrol then
           convoy.finalize_convoy_patrol(convoy_data)
         end
-        AD.writeDebug("Convoy %s patrol loop arrival check: replenishing buffer...", {convoy_id})
         convoy_data.arrived_vehicles = {}
         if convoy.replenish_convoy_patrol_buffer then
           convoy.replenish_convoy_patrol_buffer(convoy_data)
@@ -927,7 +920,6 @@ return function(convoy)
         return
       end
 
-      AD.writeDebug("Convoy %s has completely arrived at final destination! Cleaning up convoy tracking.", {convoy_id})
       if AD_path and AD_path.master_destroy_network then
         AD_path.master_destroy_network("c_" .. tostring(convoy_id))
       end
@@ -1038,7 +1030,6 @@ return function(convoy)
         convoy_data.waiting_extension_path = nil
         convoy.replenish_convoy_patrol_buffer(convoy_data)
       end
-      AD.writeDebug("Convoy %s leader detached! Promoted vehicle %s as new leader.", {convoy_id, new_vehicles[1]})
     end
 
     if convoy_data.arrived_vehicles then

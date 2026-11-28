@@ -3,7 +3,6 @@ return function(common_force)
   
   
   common_force.set_shortcut_available = function(force_or_player)
-    AD.entered_function({force_or_player})
 
     local force, players
     do
@@ -15,9 +14,7 @@ return function(common_force)
         if player and player.valid then
           force = player.force
           players = {player}
-        else
-          AD.arg_err(force_or_player, "force or player specification")
-        end
+end
       end
     end
 
@@ -28,23 +25,17 @@ return function(common_force)
       player.set_shortcut_available(AD.shortcut_name_remote_to_cursor, enable)
     end
 
-    AD.entered_function("leave")
   end
 
   
   
   
   common_force.get_force_vehicles = function(force_spec, flags)
-    AD.entered_function({force_spec, flags})
 
     if not (mod.vehicles and next(mod.vehicles)) then
-      AD.entered_function({}, "leave", "not controlling any vehicles")
       return
     end
 
-    AD.assert(force_spec, {"LuaForce", "string", "number", "nil", "table"},
-                            "force specification or nil")
-    AD.assert(flags, {"table", "nil"}, "table of flags or nil")
     do
       local condition = (type(force_spec) == "table") and not flags
       force_spec, flags = AD.swap_args(force_spec, flags, condition)
@@ -52,7 +43,6 @@ return function(common_force)
 
     local force = AD.ascertain_force(force_spec)
     if force and not force.valid then
-      AD.entered_function({}, "leave", "invalid force")
       return
     end
 
@@ -88,28 +78,19 @@ return function(common_force)
       end
     end
 
-    AD.entered_function("leave")
   end
-
 
   
   
   
   common_force.init_force_data = function(force_spec, flags)
-    AD.entered_function({force_spec, flags})
 
     local force, forces
 
-    AD.assert(force_spec, {"LuaForce", "number", "string", "nil", "table"},
-                          "force specification, table of flags, or nil")
-    AD.assert(flags, {"table", "nil"}, "table of flags, or nil")
     force_spec, flags = AD.swap_args(force_spec, flags, type(force_spec) == "table")
 
     if force_spec then
       force = AD.ascertain_force(force_spec)
-      if not (force and force.valid) then
-        AD.arg_err(force_spec, "force specification or nil")
-      end
       forces = { [force.name] = force }
     else
       forces = {}
@@ -159,7 +140,6 @@ return function(common_force)
     end
 
     if create_only then
-      AD.entered_function({}, "leave", "initialized tables")
       return
     end
 
@@ -186,6 +166,5 @@ return function(common_force)
       AD_events.helper.update_optional_events_list(passon_flags)
     end
 
-    AD.entered_function("leave")
   end
 end

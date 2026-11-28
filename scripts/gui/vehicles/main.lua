@@ -1,7 +1,6 @@
 
 
 
-AD.entered_file()
 
 local player_vehicles = {}
 local gui_names = AD_gui_names.vehicles
@@ -25,5 +24,4 @@ require("scripts.gui.vehicles.formation_preview")(M)
 require("scripts.gui.vehicles.lifecycle")(M)
 require("scripts.gui.vehicles.events")(M)
 
-AD.entered_file("leave")
 return player_vehicles

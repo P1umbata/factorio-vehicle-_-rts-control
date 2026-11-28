@@ -3,7 +3,6 @@ return function(cleanup)
   
   
   cleanup.invalid_players = function()
-    AD.entered_function()
 
     local removed_players = 0
     local affected_forces, keep = {}, {}
@@ -30,7 +29,6 @@ return function(cleanup)
     end
 
     mod.player_data = util.table.deepcopy(keep)
-    AD.entered_function("leave")
     return removed_players, affected_forces
   end
 
@@ -38,7 +36,6 @@ return function(cleanup)
   
   
   cleanup.invalid_channels = function()
-    AD.entered_function()
 
     local removed_channels = 0
     local keep = {}
@@ -54,7 +51,6 @@ return function(cleanup)
     end
 
     mod.radio_channels = keep
-    AD.entered_function("leave")
     return removed_channels
   end
 
@@ -62,10 +58,8 @@ return function(cleanup)
   
   
   cleanup.invalid_chunk_requests = function()
-    AD.entered_function()
 
     if not mod.generate_chunks then
-      AD.entered_function({}, "leave", "no pending chunk requests")
       return
     end
 
@@ -90,7 +84,6 @@ return function(cleanup)
       end
     end
 
-    AD.entered_function("leave")
     return removed_vehicles
   end
 
@@ -98,7 +91,6 @@ return function(cleanup)
   
   
   cleanup.player_data = function(flags)
-    AD.entered_function({flags})
 
     local cnt, affected_forces = 0, {}
     local c, f
@@ -116,7 +108,6 @@ return function(cleanup)
     c, f = cleanup.show_on_map()
     update()
 
-    AD.entered_function("leave")
     return cnt, affected_forces
   end
 
@@ -124,7 +115,6 @@ return function(cleanup)
   
   
   cleanup.force_data = function(flags)
-    AD.entered_function({flags})
 
     local cnt = 0
 
@@ -141,7 +131,6 @@ return function(cleanup)
       end
     end
 
-    AD.entered_function("leave")
     return cnt
   end
 end

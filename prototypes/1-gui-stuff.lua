@@ -1,4 +1,3 @@
-AD.entered_file()
 
 
 
@@ -34,7 +33,6 @@ local sprites = {
     width = 64,
     scale = .5,
   },
-
 
   
   {
@@ -108,7 +106,6 @@ local sprites = {
 
 for s, sprite in pairs(sprites) do
   data:extend({sprite})
-  AD.created_msg(sprite)
 end
 
 
@@ -158,7 +155,6 @@ styles.AD_stretchable_textfield = {
   disabled_font_color   = {1, 1, 1, 1},
 }
 
-
 styles.AD_inner_frame = {
     type = "frame_style",
     parent = "inside_shallow_frame_with_padding",
@@ -177,10 +173,8 @@ styles.AD_panel_title = {
 }
 
 
-
 for s_name, s_data in pairs(styles) do
   data.raw['gui-style'].default[s_name] = s_data
-  AD.writeDebug("Added button style %s", {s_name})
 end
 
 
@@ -238,5 +232,3 @@ local preview_leader = {
 data:extend({preview_slot, preview_leader})
 
 
-
-AD.entered_file("leave")

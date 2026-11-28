@@ -1,6 +1,5 @@
 
 
-AD.entered_file()
 
 local settings_data = {}
 
@@ -360,5 +359,4 @@ end
 
 AD.settings_data = settings_data
 
-AD.entered_file("leave")
 return settings_data

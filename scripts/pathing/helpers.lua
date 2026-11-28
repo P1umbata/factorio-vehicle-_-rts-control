@@ -132,10 +132,8 @@ return function(common_path)
 
   
   common_path.compress_path = function(path, vehicle, state)
-    AD.entered_function({path, vehicle})
 
     if not (path and #path > 1) then
-      AD.entered_function("leave")
       return path
     end
 
@@ -146,7 +144,6 @@ return function(common_path)
     local is_flying = vehicle and (AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle))
     local seg_len = is_flying and common_path.get_flying_segment_length(vehicle) or 5.0
     local result = common_path.subdivide_long_segments(straightened, seg_len)
-    AD.entered_function("leave")
     return result
   end
 
@@ -191,11 +188,6 @@ return function(common_path)
 
   
   common_path.get_chunk_data = function(s, x, y, create)
-    AD.entered_function({s, x, y, create})
-
-    AD.assert(s, "number", "surface index")
-    AD.assert(x, "number", "x-coordinate")
-    AD.assert(y, "number", "y-coordinate")
 
     if create then
       if not mod.generate_chunks then
@@ -212,7 +204,6 @@ return function(common_path)
       end
     end
 
-    AD.entered_function("leave")
     return mod.generate_chunks and mod.generate_chunks[s] and
                                     mod.generate_chunks[s][x] and
                                     mod.generate_chunks[s][x][y]
@@ -234,9 +225,13 @@ return function(common_path)
       return path
     end
 
+    local function is_protected_waypoint(pt)
+      return pt and ((pt.wait_seconds and pt.wait_seconds > 0) or pt.is_queue_waypoint == true)
+    end
+
     
     local first_pt = path[1]
-    if first_pt and first_pt.wait_seconds and first_pt.wait_seconds > 0 then
+    if is_protected_waypoint(first_pt) then
       return path
     end
 
@@ -267,7 +262,7 @@ return function(common_path)
     if closest_idx > 2 and validate_direct then
       local has_mandatory = false
       for m = 1, closest_idx - 1 do
-        if path[m] and path[m].wait_seconds and path[m].wait_seconds > 0 then
+        if is_protected_waypoint(path[m]) then
           has_mandatory = true
           break
         end
@@ -296,8 +291,12 @@ return function(common_path)
     
     if best_target_idx > 1 then
       local pruned_count = best_target_idx - 1
+      local pruned_trunk_indices = {}
       for k = 1, pruned_count do
-        table.remove(path, 1)
+        local popped = table.remove(path, 1)
+        if popped and popped.trunk_seg_idx then
+          pruned_trunk_indices[popped.trunk_seg_idx] = true
+        end
       end
       if state and state.path == path and state.path_index then
         state.path_index = math.max(2, state.path_index - pruned_count)
@@ -306,15 +305,18 @@ return function(common_path)
         common_path.sync_lead_segment(state)
       end
       
-      if best_target_idx >= 3 and state and state.convoy_id and mod.active_convoys then
+      if state and state.convoy_id and mod.active_convoys then
         local cdata = mod.active_convoys[state.convoy_id]
-        if cdata and not cdata.is_patrol and cdata.trunk_segments and cdata.trunk_segments[1] then
-          local e1 = cdata.trunk_segments[1]
+        if cdata and not cdata.is_patrol and cdata.trunk_segments then
           local vid = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
-          if e1.expected_vehicles and vid and e1.expected_vehicles[vid] then
-            e1.expected_vehicles[vid] = nil
-            if next(e1.expected_vehicles) == nil and common_path.decrement_trunk_segment then
-              common_path.decrement_trunk_segment(cdata, 1)
+          if vid then
+            if best_target_idx >= 3 and cdata.trunk_segments[1] then
+              pruned_trunk_indices[1] = true
+            end
+            for seg_idx in pairs(pruned_trunk_indices) do
+              if common_path.decrement_trunk_segment then
+                common_path.decrement_trunk_segment(cdata, seg_idx, vid)
+              end
             end
           end
         end

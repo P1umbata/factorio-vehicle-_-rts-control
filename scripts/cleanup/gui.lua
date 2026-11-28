@@ -3,10 +3,6 @@ return function(cleanup)
   
   
   cleanup.show_on_camera = function(player, flags)
-    AD.entered_function({player, flags})
-
-    AD.assert(player, {"LuaPlayer", "number", "table", "nil"}, "player specification or nil")
-    AD.assert(flags, {"table", "nil"}, "nil or table of flags")
 
     local p_index = (type(player) == "number" and player) or
                     (player and player.object_name == "LuaPlayer" and
@@ -44,7 +40,6 @@ return function(cleanup)
       end
     end
 
-    AD.entered_function("leave")
     return cnt, affected_forces
   end
 
@@ -52,9 +47,7 @@ return function(cleanup)
   
   
   cleanup.show_on_map = function(flags)
-    AD.entered_function({flags})
 
-    AD.assert(flags, {"table", "nil"}, "nil or table of flags")
     local keep_gui = flags and flags.keep_gui
     local skip_event_check = flags and flags.skip_event_check
 
@@ -79,7 +72,6 @@ return function(cleanup)
       end
     end
 
-    AD.entered_function("leave")
     return cnt, affected_forces
   end
 
@@ -87,13 +79,9 @@ return function(cleanup)
   
   
   cleanup.customname_renderings = function(vehicle_id)
-    AD.entered_function({vehicle_id})
-
-    AD.assert(vehicle_id, {"number", "nil"}, "vehicle unit_number or nil")
 
     local named = mod.named_vehicles
     if not named then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no named vehicles")
       return
     end
 
@@ -125,6 +113,5 @@ return function(cleanup)
       end
     end
 
-    AD.entered_function("leave")
   end
 end

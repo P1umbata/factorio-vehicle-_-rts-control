@@ -3,12 +3,8 @@ return function(common_force)
   
   
   common_force.is_unlock_tech_researched = function(force, techs, flags)
-    AD.entered_function({force, techs, flags})
 
     force = AD.ascertain_force(force)
-    if not (force and force.valid) then
-      AD.arg_err(force, "force specification")
-    end
 
     do
       local t = type(techs)
@@ -47,21 +43,15 @@ return function(common_force)
       end
     end
 
-    AD.entered_function("leave")
     return ret
   end
-
 
   
   
   
   common_force.unlock_tech_researched = function(tech)
-    AD.entered_function({tech})
 
     tech = AD.ascertain_technology(tech)
-    if not (tech and tech.valid) then
-      AD.arg_err(tech, "technology or technology name")
-    end
 
     local force = tech.force
     local f_data = mod.force_data[force.name]
@@ -95,16 +85,13 @@ return function(common_force)
       AD_gui.initialize_guis(force)
     end
 
-    AD.entered_function("leave")
   end
 
   common_force.unlock_tech_unresearched = function(tech)
-    AD.entered_function({tech})
 
     local force = tech and tech.force
     local f_data = mod.force_data[force.name]
     if not f_data then
-      AD.entered_function({}, "leave", "no data stored for "..AD.argprint(force))
       return
     end
 
@@ -129,6 +116,5 @@ return function(common_force)
       AD_gui.remove_guis(force)
     end
 
-    AD.entered_function("leave")
   end
 end

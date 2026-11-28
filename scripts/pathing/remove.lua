@@ -1,15 +1,11 @@
 return function(common_path)
   
   common_path.remove_path = function(state, msg, options)
-    AD.entered_function({state})
 
-    AD.assert(state, "table")
     if not state then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no state")
       return
     end
     state.last_passed_wpt = nil
-    AD.assert(msg, {"table", "string"}, "removal message")
     msg = (type(msg) == "table") and msg or {msg}
 
     local brake = true
@@ -54,24 +50,17 @@ return function(common_path)
       state.last_patrol_buffer_tick = nil
       state.water_near_goal_since = nil
 
-      AD.writeDebug("Removing state.goal!")
       state.goal = nil
 
-      AD.writeDebug("Removing state.manual_goal!")
       state.manual_goal = nil
     end
 
-    AD.writeDebug("Trying to print flying text!")
     AD_vehicle.notify(state, msg)
 
-    AD.entered_function("leave")
   end
 
   
   common_path.remove_path_segment = function(state)
-    AD.entered_function({state})
-
-    AD.assert(state, "table")
 
     
     if common_path.remove_waypoint_rendering then
@@ -98,7 +87,6 @@ return function(common_path)
     
     state.path_index = math.max(2, (state.path_index or 3) - 1)
 
-    AD.entered_function("leave")
     return popped
   end
 end

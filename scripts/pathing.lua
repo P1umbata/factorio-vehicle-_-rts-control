@@ -1,4 +1,3 @@
-AD.entered_file()
 
 local common_path = {}
 
@@ -28,7 +27,5 @@ require("scripts.pathing.airplane_takeoff")(common_path)
 require("scripts.pathing.request")(common_path)
 require("scripts.pathing.request_completion_handler")(common_path)
 require("scripts.pathing.remove")(common_path)
-
-AD.entered_file("leave")
 
 return common_path

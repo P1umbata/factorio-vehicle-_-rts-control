@@ -3,9 +3,6 @@ return function(cleanup)
   
   
   cleanup.AD_vehicles = function(flags)
-    AD.entered_function({flags})
-
-    AD.assert(flags, {"table", "nil"}, "table of flags or nil")
 
     local ignore_GCKI = flags and flags.ignore_GCKI
     local keep_gui = flags and flags.keep_gui
@@ -48,7 +45,6 @@ return function(cleanup)
       AD_gui.initialize_guis()
     end
 
-    AD.entered_function("leave")
     return cnt, affected_forces
   end
 
@@ -56,9 +52,6 @@ return function(cleanup)
   
   
   cleanup.vehicle_groups = function(flags)
-    AD.entered_function({flags})
-
-    AD.assert(flags, {"table", "nil"}, "table of flags or nil")
 
     local cnt = 0
     local state, v, vehicle, target
@@ -103,7 +96,6 @@ return function(cleanup)
       end
     end
 
-    AD.entered_function("leave")
     return cnt
   end
 
@@ -125,9 +117,7 @@ return function(cleanup)
   
   
   cleanup.named_vehicles = function(flags)
-    AD.entered_function({flags})
 
-    AD.assert(flags, {"table", "nil"}, "table of flags or nil")
     local keep_gui = flags and flags.keep_gui
 
     local cnt = 0
@@ -165,7 +155,6 @@ return function(cleanup)
       AD_gui.initialize_guis()
     end
 
-    AD.entered_function("leave")
     return cnt, affected_forces
   end
 
@@ -173,7 +162,6 @@ return function(cleanup)
   
   
   cleanup.vehicles_orig_color = function()
-    AD.entered_function({})
 
     local cnt = 0
     local vehicle
@@ -190,7 +178,6 @@ return function(cleanup)
       end
     end
 
-    AD.entered_function("leave")
     return cnt
   end
 
@@ -198,7 +185,6 @@ return function(cleanup)
   
   
   cleanup.GCKI_data = function()
-    AD.entered_function()
 
     local proto_list = mod.GCKI_prototypes
     local cnt = 0
@@ -251,7 +237,6 @@ return function(cleanup)
       end
     end
 
-    AD.entered_function("leave")
     return cnt, affected_forces
   end
 end

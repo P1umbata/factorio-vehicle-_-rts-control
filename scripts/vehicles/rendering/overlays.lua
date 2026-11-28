@@ -3,9 +3,6 @@ return function(common_vehicle)
   
   
   common_vehicle.add_vehicle_selected_rendering = function(vehicle_or_state)
-    AD.entered_function({vehicle_or_state})
-
-    AD.assert(vehicle_or_state, {"LuaEntity", "table"}, "vehicle or vehicle state")
 
     local vehicle, state
     if vehicle_or_state.object_name == "LuaEntity" then
@@ -33,18 +30,13 @@ return function(common_vehicle)
       end
     end
 
-    AD.entered_function("leave")
     return true
   end
 
   common_vehicle.remove_vehicle_selected_rendering = function(vehicle)
-    AD.entered_function({vehicle})
-
-    AD.assert(vehicle, "LuaEntity")
 
     local state = vehicle.valid and mod.vehicles[vehicle.unit_number]
     if not state then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no state")
       return
     end
 
@@ -58,14 +50,12 @@ return function(common_vehicle)
       common_vehicle.reset_color(vehicle)
     end
 
-    AD.entered_function("leave")
   end
 
   
   
   
   common_vehicle.clear_autopilot_destinations = function(state)
-    AD.entered_function({state})
 
     if not state then return end
     local vehicle = state.entity
@@ -77,7 +67,6 @@ return function(common_vehicle)
       end
     end
 
-    AD.entered_function("leave")
   end
 
   
@@ -208,10 +197,6 @@ return function(common_vehicle)
   
   
   common_vehicle.restore_renderings = function(vehicle, custom_name_id)
-    AD.entered_function({vehicle, custom_name_id})
-
-    AD.assert(vehicle, {"LuaEntity", "number"}, "vehicle or unit_number")
-    AD.assert(custom_name_id, {"LuaRenderObject", "number", "nil"}, "rendering ID or nil")
 
     local v_id = (type(vehicle) == "number") and vehicle or
                   vehicle.valid and vehicle.unit_number
@@ -245,6 +230,5 @@ return function(common_vehicle)
       end
     end
 
-    AD.entered_function(AD.EMPTY_TAB, "leave")
   end
 end

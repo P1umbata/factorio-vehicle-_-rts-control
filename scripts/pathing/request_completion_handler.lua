@@ -4,19 +4,15 @@ return function(common_path)
   
   
   common_path.handle_completed_standard_path = function(event_data, state, vehicle)
-    AD.entered_function({event_data, state, vehicle})
 
     if event_data.try_again_later then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "try_again_later")
       return nil, "try_again_later"
     end
 
     if event_data.path and #event_data.path > 0 then
       local compacted = common_path.extract_and_compact_path(event_data.path, vehicle)
-      AD.entered_function("leave")
       return compacted, "success"
     else
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no_path")
       return nil, "no_path"
     end
   end
@@ -27,11 +23,9 @@ return function(common_path)
   
   
   common_path.handle_completed_path_request = function(event_data)
-    AD.entered_function({event_data})
 
     local id = event_data.id
     if not (mod.path_requests and mod.path_requests[id]) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "not our path")
       return
     end
 
@@ -43,21 +37,18 @@ return function(common_path)
       if state then
         AD_vehicle.remove_vehicle(state)
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "invalid vehicle")
       return
     end
 
     local req_gen = mod.path_request_generations and mod.path_request_generations[id]
     local is_stale = (req_gen and state.order_generation and req_gen ~= state.order_generation)
                   or (state.path_request and state.path_request ~= id)
+                  or (state.pending_stop ~= nil)
 
     if is_stale then
-      AD.writeDebug("Discarding stale completed path request #%s for vehicle %s (req_gen %s vs state gen %s)",
-                    {id, v, req_gen, state.order_generation})
       mod.path_requests[id] = nil
       if mod.path_request_modes then mod.path_request_modes[id] = nil end
       if mod.path_request_generations then mod.path_request_generations[id] = nil end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "stale path discarded")
       return
     end
 
@@ -89,7 +80,6 @@ return function(common_path)
       common_path.render_target(state)
       
       common_path.advance_group_launch_queue(state)
-      AD.entered_function("leave", "try_again_later")
       return
     end
 
@@ -106,7 +96,6 @@ return function(common_path)
           end
         end
 
-        AD.writeDebug("Spidertron water-avoidance path ready (%s points). Starting driving!", {#path})
         state.radial_pairs = nil
         state.saved_main_goal = nil
         if state.is_patrol and state.in_patrol_approach and path and #path > 1 then
@@ -135,11 +124,9 @@ return function(common_path)
           end
         end
 
-        AD.entered_function("leave", "spider water bypass path approved")
         return
       else
         common_path.handle_path_failure(state)
-        AD.entered_function("leave", "spider path failed")
         return
       end
     end
@@ -188,7 +175,6 @@ return function(common_path)
           local ray_opts = { check_foreign_vehicles = true }
           local is_clear = common_path.master_validate_direct_path(path, vehicle, state, nil, nil, nil, ray_opts)
           if not is_clear then
-            AD.writeDebug("Path obstructed for vehicle #%s! Retrying with vehicle collisions enabled.", {v})
             state.last_path_ignored_vehicles = nil
             state.disable_ignore_vehicles = true
 
@@ -196,7 +182,6 @@ return function(common_path)
             if ctx then
               local req_id = common_path.master_request_engine_path(state, ctx, { ignore_vehicles = false })
               if req_id then
-                AD.entered_function(AD.EMPTY_TAB, "leave", "retrying with vehicle collisions enabled")
                 return
               end
             end
@@ -231,13 +216,11 @@ return function(common_path)
           end
         end
 
-        AD.entered_function("leave", "standard engine path success")
         return
       end
     end
 
     common_path.handle_path_failure_with_rescue(state)
-    AD.entered_function("leave", "path failure processed")
   end
 
   
@@ -256,7 +239,7 @@ return function(common_path)
     if data and data.is_loop_leg and not state.is_patrol then
       return
     end
-    if data and data.order_generation and state.order_generation and data.order_generation ~= state.order_generation then
+    if (data and data.order_generation and state.order_generation and data.order_generation ~= state.order_generation) or state.pending_stop ~= nil then
       return
     end
 
@@ -418,14 +401,12 @@ return function(common_path)
           state.path_index = #state.path + 1
         end
       else
+        if was_path_empty and common_path.clear_stale_segment_renderings then
+          common_path.clear_stale_segment_renderings(state)
+        end
         common_path.render_path(state)
       end
-      AD.writeDebug("Standard Path Extension stitched for vehicle #%s! Total waypoints: %s",
-                    {data.vehicle_id, #state.path})
-    else
-      AD.writeDebug("Standard Path Extension failed for vehicle #%s to {%s, %s}!",
-                    {data.vehicle_id, data.goal.x, data.goal.y})
-    end
+end
 
     
     if common_path.dispatch_next_path_extension then

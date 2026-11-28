@@ -28,10 +28,8 @@ return function(common_vehicle)
   
   
   local function execute_settings_transfer(player, source, destination)
-    AD.entered_function({player, source, destination})
 
     if not (player and player.valid and source and source.valid and destination and destination.valid) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "Invalid player, source, or destination")
       return false
     end
 
@@ -44,13 +42,11 @@ return function(common_vehicle)
                        destination.type == "cargo-wagon" or destination.type == "fluid-wagon" or destination.type == "artillery-wagon")
 
     if not (is_source_v and is_dest_v) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "Entities are not vehicles")
       return false
     end
 
     
     if source.force ~= destination.force or destination.force ~= player.force then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "Forces do not match")
       return false
     end
 
@@ -61,7 +57,6 @@ return function(common_vehicle)
     mod.last_settings_transfer = mod.last_settings_transfer or {}
     local last = mod.last_settings_transfer[player.index]
     if last and last.tick == current_tick and last.source == src_id and last.destination == dst_id then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "Duplicate transfer skipped in same tick")
       return false
     end
     mod.last_settings_transfer[player.index] = {
@@ -100,14 +95,12 @@ return function(common_vehicle)
       end
     end
 
-    AD.entered_function("leave")
     return pasted_any
   end
 
   common_vehicle.execute_settings_transfer = execute_settings_transfer
 
   common_vehicle.on_entity_settings_pasted = function(event)
-    AD.entered_function({event})
 
     local player = game.get_player(event.player_index)
     local source = event.source
@@ -120,6 +113,5 @@ return function(common_vehicle)
       execute_settings_transfer(player, source, destination)
     end
 
-    AD.entered_function("leave")
   end
 end

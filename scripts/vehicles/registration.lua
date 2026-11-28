@@ -5,10 +5,8 @@ return function(common_vehicle)
 
   
   common_vehicle.get_occupants = function(vehicle)
-    AD.entered_function({vehicle})
 
     if not common_vehicle.is_autodrive_vehicle(vehicle) then
-      AD.entered_function({vehicle}, "leave", "not a vehicle we care about")
       return
     end
 
@@ -25,12 +23,10 @@ return function(common_vehicle)
     if driver then
       if driver.valid then
         if is_dummy(driver) then
-          AD.writeDebug("Removing illegal dummy driver %s!", {AD.argprint(driver)})
           driver.destroy()
           driver = nil
         end
       else
-        AD.writeDebug("Removing invalid driver!")
         driver = nil
       end
     end
@@ -40,29 +36,24 @@ return function(common_vehicle)
     if passenger then
       if passenger.valid then
         if is_dummy(passenger) then
-          AD.writeDebug("Dummy passenger: %s!", {AD.argprint(passenger)})
           dummy = passenger
           passenger = nil
         end
       else
-        AD.writeDebug("Removing invalid passenger!")
         passenger = nil
       end
     end
     ret.passenger = passenger
     ret.dummy = dummy
 
-    AD.entered_function("leave")
     return next(ret) and ret
   end
 
   
   common_vehicle.get_GCKI_locker_owner = function(vehicle)
-    AD.entered_function({vehicle})
 
     if not (common_vehicle.is_autodrive_vehicle(vehicle) and
             common_vehicle.is_GCKI_vehicle(vehicle)) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "not a vehicle we care about")
       return
     end
 
@@ -73,7 +64,6 @@ return function(common_vehicle)
     ret.GCKI_owned_by = AD.remote_call(GCKI_NAME, "vehicle_owned_by", vehicle)
     ret.GCKI_owned_by = ret.GCKI_owned_by and ret.GCKI_owned_by.index
 
-    AD.entered_function("leave")
     return ret
   end
 
@@ -110,28 +100,21 @@ return function(common_vehicle)
 
   
   common_vehicle.vehicle_owner = function(state)
-    AD.entered_function({state})
     return AD.ascertain_player(state and state.owner) or nil
   end
 
   
   common_vehicle.vehicle_belongs_to_player = function(state, player_index)
-    AD.entered_function({state, player_index})
     local owner = common_vehicle.vehicle_owner(state)
     return (owner and owner.index == player_index) or false
   end
 
   
   common_vehicle.set_owner = function(vehicle_or_id, owner, flags)
-    AD.entered_function({vehicle_or_id, owner, flags})
-    AD.assert(vehicle_or_id, {"LuaEntity", "number"}, "entity or unit_number")
-    AD.assert(owner, {"number", "LuaPlayer", "nil"}, "player specification or nil")
 
     owner = AD.ascertain_player(owner)
     owner = owner and owner.valid and owner.index or nil
-    AD.show("owner", owner)
 
-    AD.assert(flags, {"table", "nil"}, "table of flags or nil")
     local ignore_GCKI = flags and flags.ignore_GCKI
 
     local state
@@ -140,39 +123,19 @@ return function(common_vehicle)
     elseif vehicle_or_id and vehicle_or_id.valid then
       state = mod.vehicles[vehicle_or_id.unit_number]
     end
-    AD.show("state", state)
 
-    if state then
-      if state.owner == owner then
-        AD.writeDebug("No change!")
-      else
-        AD.writeDebug("Changed owner of %s: %s",
-                      {AD.argprint(state.entity), AD.argprint(owner)})
-        state.owner = owner
+    if state and state.owner ~= owner then
+      state.owner = owner
 
-        if ignore_GCKI or not GCKI then
-          AD.writeDebug("No: %s!",
-                        {ignore_GCKI and "forbidden by flag" or "GCKI is not active"})
-        elseif not common_vehicle.is_GCKI_vehicle(state.entity) then
-          AD.writeDebug("No: %s is not supported by GCKI!",
-                        {AD.argprint(state.entity)})
-        else
-          AD.writeDebug("Yes!")
-          AD.remote_call("GCKI", "set_Autodrive_owner", state.id, state.owner)
-        end
+      if not ignore_GCKI and GCKI and common_vehicle.is_GCKI_vehicle(state.entity) then
+        AD.remote_call("GCKI", "set_Autodrive_owner", state.id, state.owner)
       end
-    else
-      AD.writeDebug("Ignoring vehicle because it's not on the GUI.")
     end
 
-    AD.entered_function("leave")
   end
 
   
   common_vehicle.remove_owner = function(vehicle_or_state_or_id, flags)
-    AD.entered_function({vehicle_or_state_or_id, flags})
-    AD.assert(vehicle_or_state_or_id, {"LuaEntity", "table", "number"},
-                                      "entity or vehicle state or vehicle ID")
     local vehicle, state, v_id
     do
       local t = type(vehicle_or_state_or_id)
@@ -190,11 +153,9 @@ return function(common_vehicle)
     end
 
     if not state then
-      AD.entered_function({}, "leave", "no state")
       return
     end
 
-    AD.assert(flags, {"table", "nil"}, "table of flags or nil")
     common_vehicle.set_owner(vehicle, nil)
     common_vehicle.remove_vehicle_selected_rendering(vehicle)
 
@@ -206,23 +167,18 @@ return function(common_vehicle)
       AD_gui.update_guis(state, passon_flags)
     end
 
-    AD.entered_function("leave")
   end
 
   
   common_vehicle.add_vehicle = function(vehicle_data, flags)
-    AD.entered_function({vehicle_data, flags})
-    AD.assert(vehicle_data, "table", "vehicle data")
 
     local vehicle = vehicle_data.entity
     if not (vehicle and vehicle.valid) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "not a valid vehicle")
       return
     end
 
     
     if not (flags and flags.allow_unfueled) and not common_vehicle.has_fuel(vehicle) then
-      AD.writeDebug("Vehicle %s has no fuel! Adding to mod.vehicles in unfueled state.", {AD.argprint(vehicle)})
       local p_id = vehicle_data.owner
       local p = p_id and AD.ascertain_player(p_id)
       if p and p.valid and vehicle_data.selected then
@@ -234,7 +190,6 @@ return function(common_vehicle)
       end
     end
 
-    AD.assert(flags, {"table", "nil"}, "array of flags or nil")
     local keep_color = flags and flags.keep_color
     local dont_publish = flags and flags.dont_publish
     local ignore_GCKI = flags and flags.ignore_GCKI
@@ -340,7 +295,6 @@ return function(common_vehicle)
       AD_custom_input.helper.check_optional_events()
     end
 
-    AD.entered_function("leave")
     return state
   end
 

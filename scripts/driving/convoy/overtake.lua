@@ -54,12 +54,7 @@ return function(convoy)
     if idx_a == 1 then
       convoy_data.leader_id = vid_b
       state_b.convoy_front = nil
-      AD.writeDebug("Convoy %s: Vehicle #%s overtook Leader #%s and became new Convoy Leader!",
-                    {convoy_data.id, vid_b, vid_a})
-    else
-      AD.writeDebug("Convoy %s: Vehicle #%s overtook Vehicle #%s -> Swapped chain positions (%s <-> %s)",
-                    {convoy_data.id, vid_b, vid_a, idx_a, idx_b})
-    end
+end
   end
 
   

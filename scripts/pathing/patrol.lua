@@ -444,8 +444,6 @@ return function(common_path)
 
     local bbox = common_path.master_get_expanded_bounding_box and common_path.master_get_expanded_bounding_box(vehicle, state)
     common_path.request_path(state, bbox)
-    AD.writeDebug("Vehicle #%s advancing patrol queue -> Waypoint %s/%s {%s, %s}",
-                  {vehicle.unit_number, next_idx, n, next_pt.x, next_pt.y})
     return true
   end
 
@@ -497,11 +495,6 @@ return function(common_path)
       state.initial_departure_delay = nil
       state.repath_after_tick = nil
       state.failed_path_delay_applied = nil
-
-      if AD.is_debug then
-        AD.writeDebug("Vehicle %s consumed next order from queue -> Goal {%s, %s} (remaining in queue: %s)",
-                      {state.id, next_goal.x, next_goal.y, #state.order_queue})
-      end
 
       
       if common_path.remove_path_rendering then

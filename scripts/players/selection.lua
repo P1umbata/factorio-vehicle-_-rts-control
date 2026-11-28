@@ -32,20 +32,15 @@ return function(common_player)
 
   
   common_player.select_vehicles = function(player_index, vehicles, channel)
-    AD.entered_function({player_index, vehicles, channel})
 
     local player = AD.ascertain_player(player_index)
     local force = player and player.valid and player.force
     local f_data = force and mod.force_data[force.name]
     
-    AD.assert(vehicles, {"table", "LuaEntity"}, "vehicle or array of vehicles")
     if vehicles.object_name then
       vehicles = {vehicles}
     end
 
-    AD.assert(channel, {"string", "nil"}, "channel name (string) or nil")
-
-    AD.writeDebugNewBlock("Checking selected vehicles!")
     local ourvehicles, ourvehicles_data = {}, {}
     local GCKI_data, GCKI_owner, GCKI_locker
     local state, id, add_it
@@ -119,7 +114,6 @@ return function(common_player)
       if common_player.clear_cursor_icons then
         common_player.clear_cursor_icons(player_index)
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "no vehicles left in selection!")
       return 0
     end
 
@@ -217,7 +211,6 @@ return function(common_player)
                       customcolor_ignore, script.mod_name)
     end
 
-    AD.entered_function("leave")
     return #ourvehicles
   end
 end

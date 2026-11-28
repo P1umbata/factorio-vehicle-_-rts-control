@@ -3,20 +3,16 @@ return function(common_vehicle)
   
   
   common_vehicle.on_built_entity = function(event)
-    AD.entered_function({event})
 
     local vehicle = event.entity
     common_vehicle.store_grid(vehicle)
 
-
-    AD.entered_function("leave")
   end
 
   
   
   
   common_vehicle.on_entity_replaced = function(event)
-    AD.entered_function({event})
 
     local old_id = event.old_entity_unit_number or (event.old_entity and event.old_entity.valid and event.old_entity.unit_number)
     local old_state = old_id and mod.vehicles[old_id]
@@ -43,7 +39,6 @@ return function(common_vehicle)
           end
         end
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "replacement is not an autodrive vehicle")
       return
     end
 
@@ -138,6 +133,5 @@ return function(common_vehicle)
       end
     end
 
-    AD.entered_function(AD.EMPTY_TAB, "leave")
   end
 end

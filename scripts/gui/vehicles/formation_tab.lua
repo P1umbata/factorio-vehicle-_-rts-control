@@ -1,6 +1,5 @@
 
 
-AD.entered_file()
 
 local settings_data = require("scripts.gui.vehicles.settings_data")
 local Layout = require("scripts.vehicle_groups.layout")

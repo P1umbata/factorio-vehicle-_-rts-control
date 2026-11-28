@@ -3,17 +3,8 @@ return function(common_vehicle)
   
   
   common_vehicle.add_vehicle_name_rendering = function(player, vehicle, custom_name)
-    AD.entered_function({player, vehicle, custom_name})
-
-    AD.assert(custom_name, "string", "vehicle name")
 
     local named_by = AD.ascertain_player(player)
-    if not (named_by and named_by.valid) then
-      AD.arg_err(player, "player specification")
-    end
-    if not common_vehicle.is_autodrive_vehicle(vehicle) then
-      AD.arg_err(vehicle, "vehicle")
-    end
 
     local v_id = vehicle.unit_number
     local p_data = mod.player_data[named_by.index]
@@ -33,11 +24,9 @@ return function(common_vehicle)
           alignment = "center",
           scale_with_zoom = false,
         })
-        AD.writeDebug("Created %s!", {AD.argprint(ret)})
       end
     end
 
-    AD.entered_function("leave")
     return ret
   end
 
@@ -45,18 +34,10 @@ return function(common_vehicle)
   
   
   common_vehicle.can_rename_vehicle = function(args, mod_name)
-    AD.entered_function({args, mod_name})
-
-    AD.assert(mod_name, {"string", "nil"}, "mod name")
 
     local vehicle, player, new_name = args.vehicle, args.player, args.new_name
-    AD.assert(vehicle, {"number", "LuaEntity"}, "unit_number or entity")
-    AD.assert(new_name, {"string", "nil"}, "custom name")
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
     local p = player.index
 
     local ret
@@ -87,7 +68,6 @@ return function(common_vehicle)
       ret = true
     end
 
-    AD.entered_function("leave")
     return ret
   end
 
@@ -95,11 +75,6 @@ return function(common_vehicle)
   
   
   common_vehicle.edit_vehicle_name = function(args, flags, mod_name)
-    AD.entered_function({args, flags, mod_name})
-
-    AD.assert(args, "table", "table with arguments")
-    AD.assert(flags, {"string", "table", "nil"}, "mod name or table of flags")
-    AD.assert(mod_name, {"string", "nil"}, "mod name or nil")
 
     flags, mod_name = AD.swap_args(flags, mod_name, type(flags) == "string")
 
@@ -110,14 +85,11 @@ return function(common_vehicle)
     local keep_gui = flags and flags.keep_gui
 
     player = AD.ascertain_player(player)
-    AD.assert(new_name, "string", "custom vehicle name")
-    AD.assert(render_text_id, {"LuaRenderObject", "number", "nil"}, "render text ID")
 
     local new_text_rendering = AD.ascertain_rendering(render_text_id)
     local by_id, by_name = mod.named_vehicles.by_id, mod.named_vehicles.by_name
 
     if not (player and player.valid) or not (vehicle and vehicle.valid) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "invalid player or vehicle")
       return
     end
 
@@ -171,11 +143,7 @@ return function(common_vehicle)
       state.custom_name = new_name
     end
 
-    if not (changed_name or changed_rendering) then
-      
-    elseif not GCKI or mod_name == GCKI_NAME then
-      
-    else
+    if (changed_name or changed_rendering) and GCKI and mod_name ~= GCKI_NAME then
       local pass_on = {
         vehicle = vehicle,
         player = player,
@@ -196,18 +164,12 @@ return function(common_vehicle)
       AD_gui.update_guis(state)
     end
 
-    AD.entered_function("leave")
   end
 
   
   
   
   common_vehicle.remove_vehicle_name = function(id, flags, mod_name)
-    AD.entered_function({id, flags, mod_name})
-
-    AD.assert(id, {"number", "string"})
-    AD.assert(flags, {"table", "nil", "string"}, "flags", "flags, mod name, or nil")
-    AD.assert(mod_name, {"string", "nil"}, "mod name", "string or nil")
 
     flags, mod_name = AD.swap_args(flags, mod_name, type(flags) == "string")
 
@@ -260,16 +222,13 @@ return function(common_vehicle)
       vehicle.entity_label = nil
     end
 
-    AD.entered_function("leave")
   end
 
   
   
   
   common_vehicle.set_render_text_color = function(player_index)
-    AD.entered_function({player_index})
 
-    AD.assert(player_index, "number", "player index")
     local player = AD.ascertain_player(player_index)
     local p_data = player and player.valid and mod.player_data[player_index]
 
@@ -280,7 +239,6 @@ return function(common_vehicle)
     local r_id, r_data, state
 
     if not (player and player.valid and mod.force_data and mod.force_data[player.force.name]) then
-      AD.entered_function("leave", "no valid force data")
       return
     end
 
@@ -306,6 +264,5 @@ return function(common_vehicle)
       end
     end
 
-    AD.entered_function("leave")
   end
 end

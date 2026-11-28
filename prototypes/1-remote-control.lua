@@ -1,4 +1,3 @@
-  AD.entered_file()
 
 
 
@@ -126,7 +125,6 @@ end
 
 
 
-
 protos.tech = {
   type = "technology",
   name = "autodriving",
@@ -164,12 +162,10 @@ if NULLIUS then
   
   
   protos.tech.name = "nullius-"..protos.tech.name
-  AD.modified_msg("name", protos.tech)
 
   
   
   protos.tech.prerequisites =  { "nullius-personal-transportation-1" }
-  AD.modified_msg("prerequisites", protos.tech)
 
   
   
@@ -182,9 +178,7 @@ if NULLIUS then
     },
     time = 15
   }
-  AD.modified_msg("unit", protos.tech)
 end
-
 
 
 protos.shortcut = {
@@ -214,10 +208,8 @@ protos.shortcut = {
 }
 
 
-
 for o, object in pairs(protos) do
   data:extend({object})
-  AD.created_msg(object)
 end
 
 
@@ -225,10 +217,8 @@ end
 
 
 
-AD.writeDebug("Adding %s to AUTODRIVE_TECHS!", {AD.argprint(protos.tech)})
 
 table.insert(AUTODRIVE_TECHS, protos.tech.name)
-
 
 
 
@@ -238,4 +228,3 @@ table.insert(AUTODRIVE_TECHS, protos.tech.name)
 
 
 
-AD.entered_file("leave")

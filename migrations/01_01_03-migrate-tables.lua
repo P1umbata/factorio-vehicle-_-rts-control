@@ -6,8 +6,6 @@ if script.mod_name ~= "autodrive" then
 end
 
 
-AD.entered_file()
-
 
 
 
@@ -16,7 +14,6 @@ AD.entered_file()
 if storage.cars then
   storage.vehicles = table.deepcopy(storage.cars)
   storage.cars = nil
-  AD.writeDebug("Moved storage.cars to storage.vehicles!")
 end
 
 
@@ -24,7 +21,6 @@ for v, v_data in pairs(storage.vehicles or AD.EMPTY_TAB) do
   if v_data.car then
     v_data.entity = v_data.car
     v_data.car = nil
-    AD.writeDebug("Renamed key for %s (\"car\" --> \"entity\")", {AD.argprint(v_data.entity)})
   end
 end
 
@@ -32,10 +28,7 @@ end
 if storage.player_settings then
   storage.player_data = table.deepcopy(storage.player_settings)
   storage.player_settings = nil
-  AD.writeDebug("Moved storage.player_settings to storage.player_data!")
 end
-
-
 
 
 
@@ -43,13 +36,11 @@ end
 do
   AD_sensors = AD_sensors or require("__autodrive-fixed__.scripts.sensors")
 
-  local name, vehicle
+  local name
   local sensor_list = util.list_to_map(AD_sensors.sensor_list)
 
   for v, v_data in pairs(storage.vehicles or AD.EMPTY_TAB) do
-    vehicle = v_data.entity and AD.argprint(v_data.entity) or "vehicle "..v
     if not v_data.sensors then
-      AD.writeDebug("Checking %s", {vehicle})
       v_data.sensors = {}
 
       
@@ -74,20 +65,15 @@ do
           if sensor_list[name] then
             v_data.sensors[name] = value
             v_data[key] = nil
-            AD.writeDebug("Moved %s to vehicles.sensors!", {key})
           
           else
             v_data[key] = nil
-            AD.writeDebug("Removed %s sensor (not available in game)!", {key})
           end
         end
       end
-    else
-      AD.writeDebug("Ignoring %s", {vehicle})
-    end
+end
   end
 end
-
 
 
 
@@ -101,23 +87,15 @@ do
     "friction_force",
     "terrain_friction_modifier",
   }
-  local vehicle
-
   for v, v_data in pairs(storage.vehicles or AD.EMPTY_TAB) do
-    vehicle = v_data.entity and AD.argprint(v_data.entity) or "vehicle "..v
-    AD.writeDebug("Checking %s", {vehicle})
-
     for k, key in pairs(proto_data) do
   
-  AD.show(k, key)
       if v_data[key] then
         v_data[key] = nil
-        AD.writeDebug("Removed storage.vehicles[%s].%s!", {v, key})
       end
     end
   end
 end
-
 
 
 
@@ -135,13 +113,9 @@ do
 
     if reason then
       storage.force_data[f_name] = nil
-      AD.writeDebug("Removed data of force %s: %s!", {AD.enquote(f_name), reason})
-    else
-      AD.writeDebug("Keeping data of force %s!", {AD.enquote(f_name)})
-    end
+end
   end
 end
-
 
 
 
@@ -149,7 +123,6 @@ end
 for v, v_data in pairs(storage.vehicles or AD.EMPTY_TAB) do
   v_data.tick_distributor = v_data.id % table_size(AD_sensors.sensor_list)
 end
-
 
 
 
@@ -165,16 +138,13 @@ do
 
     if v_data.grid_id ~= grid_id then
       v_data.grid_id = grid_id
-      AD.writeDebug("Added grid_id to vehicle data!")
     end
 
     if grid_id and not storage.grid_vehicle_map[grid_id] then
       
       AD_vehicle.store_grid(vehicle)
-      AD.writeDebug("Mapped %s to %s", {AD.argprint(grid), AD.argprint(vehicle)})
     end
   end
 end
 
 
-AD.entered_file("leave")

@@ -1,4 +1,3 @@
-AD.entered_file()
 
 local common_vehicle = {}
 

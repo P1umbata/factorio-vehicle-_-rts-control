@@ -108,19 +108,14 @@ return function(M)
   
   
   player_vehicles.on_gui_click = function(event)
-    AD.entered_function({event})
 
     local element = event.element
-    AD.show("element.name", element.name)
 
     if not (AD.prefixed(element.name, AD.gui_vehicles_prefix) or (element.tags and (element.tags.is_global_tab or element.tags.action))) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "Nothing to do for "..AD.argprint(element).."!")
       return
     end
 
     local player = AD.ascertain_player(event.player_index)
-
-
 
     
     if element.tags and element.tags.action == "switch_fleet_filter" then
@@ -136,7 +131,6 @@ return function(M)
 
       
       if cur_mode == f_mode and cur_val == f_val then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "filter already active")
         return
       end
 
@@ -151,7 +145,6 @@ return function(M)
       
       player_vehicles.init_gui(player)
 
-      AD.entered_function(AD.EMPTY_TAB, "leave", "switched fleet filter")
       return
     end
 
@@ -168,7 +161,6 @@ return function(M)
       local cur_mode = p_data.follow_cfg_mode or "all"
       local cur_val = p_data.follow_cfg_val or "all"
       if cur_mode == f_mode and cur_val == f_val then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "follow filter already active")
         return
       end
 
@@ -199,7 +191,6 @@ return function(M)
         M.follow_tab.update_preview(player)
       end
 
-      AD.entered_function(AD.EMPTY_TAB, "leave", "switched follow filter")
       return
     end
 
@@ -248,7 +239,6 @@ return function(M)
         M.follow_tab.update_preview(player)
       end
 
-      AD.entered_function(AD.EMPTY_TAB, "leave", "reset follow override")
       return
     end
 
@@ -265,7 +255,6 @@ return function(M)
       local cur_mode = p_data.formation_cfg_mode or "all"
       local cur_val = p_data.formation_cfg_val or "all"
       if cur_mode == f_mode and cur_val == f_val then
-        AD.entered_function(AD.EMPTY_TAB, "leave", "formation filter already active")
         return
       end
 
@@ -301,7 +290,6 @@ return function(M)
         M.formation_preview.update_preview_slots(player, f_mode, f_val, g_type)
       end
 
-      AD.entered_function(AD.EMPTY_TAB, "leave", "switched formation filter")
       return
     end
 
@@ -343,7 +331,6 @@ return function(M)
         M.formation_preview.update_preview_slots(player, mode, val, p_data.formation_cfg_group_type)
       end
 
-      AD.entered_function(AD.EMPTY_TAB, "leave", "reset formation override")
       return
     end
 
@@ -365,24 +352,17 @@ return function(M)
         M.formation_preview.update_preview_slots(player, mode, target_val, g_type)
       end
 
-      AD.entered_function(AD.EMPTY_TAB, "leave", "selected formation shape")
       return
     end
 
-
-
     
     if element.name == gui_names.buttons.toggle_gui then
-      AD.writeDebug("Must toggle GUI of %s!", {AD.argprint(player)})
       player_vehicles.toggle_gui(player)
-      AD.entered_function(AD.EMPTY_TAB, "leave", "toggled GUI")
       return
 
     
     elseif element.name == gui_names.buttons.main_frame_close then
-      AD.writeDebug("Must close main GUI of %s.", {AD.argprint(player)})
       player_vehicles.close_gui(player)
-      AD.entered_function(AD.EMPTY_TAB, "leave", "GUI closed")
       return
 
     
@@ -409,7 +389,6 @@ return function(M)
           end
         end
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "reset follow defaults executed")
       return
 
     
@@ -419,26 +398,21 @@ return function(M)
         if sensor_type == "ammo" or sensor_type == "fuel" or sensor_type == "logistic" then
           if remote.interfaces["vehicle-_-auto-supply"] and remote.interfaces["vehicle-_-auto-supply"]["toggle_settings_window"] then
             remote.call("vehicle-_-auto-supply", "toggle_settings_window", player)
-            AD.entered_function(AD.EMPTY_TAB, "leave", "delegated to vehicle-_-auto-supply")
             return
           elseif remote.interfaces["vehicle_auto_supply"] and remote.interfaces["vehicle_auto_supply"]["toggle_settings_window"] then
             remote.call("vehicle_auto_supply", "toggle_settings_window", player)
-            AD.entered_function(AD.EMPTY_TAB, "leave", "delegated to vehicle_auto_supply")
             return
           end
         elseif sensor_type == "repair" then
           if remote.interfaces["vehicle-_-auto-repair"] and remote.interfaces["vehicle-_-auto-repair"]["toggle_settings_window"] then
             remote.call("vehicle-_-auto-repair", "toggle_settings_window", player)
-            AD.entered_function(AD.EMPTY_TAB, "leave", "delegated to vehicle-_-auto-repair")
             return
           elseif remote.interfaces["vehicle_auto_repair"] and remote.interfaces["vehicle_auto_repair"]["toggle_settings_window"] then
             remote.call("vehicle_auto_repair", "toggle_settings_window", player)
-            AD.entered_function(AD.EMPTY_TAB, "leave", "delegated to vehicle_auto_repair")
             return
           end
         end
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "global pref clicked")
       return
     end
 
@@ -486,21 +460,24 @@ return function(M)
       for v_id, v_state in pairs(mod.vehicles or {}) do
         local v = v_state.entity
         if v and v.valid and v.force.name == player.force.name then
-          if AD_vehicle and AD_vehicle.clear_vehicle_orders then
-            AD_vehicle.clear_vehicle_orders(v_state, { brake = true, clear_whole_convoy = true })
+          if math.abs(v.speed or 0) > 0.005 and AD_driving and AD_driving.request_graceful_stop then
+            AD_driving.request_graceful_stop(v_state, "clear_orders", player.index)
           else
-            AD_vehicle.reset_vehicle(v_state)
+            if AD_vehicle and AD_vehicle.clear_vehicle_orders then
+              AD_vehicle.clear_vehicle_orders(v_state, { brake = true, clear_whole_convoy = true })
+            else
+              AD_vehicle.reset_vehicle(v_state)
+            end
+            if v.type == "spider-vehicle" then
+              v.autopilot_destination = nil
+            end
+            AD_gui.update_guis(v_state)
           end
-          if v.type == "spider-vehicle" then
-            v.autopilot_destination = nil
-          end
-          AD_gui.update_guis(v_state)
         end
       end
       if player_vehicles.refresh_activity_states then
         player_vehicles.refresh_activity_states(player)
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "master stop executed")
       return
     elseif element.name == AD.gui_vehicles_prefix .. "master_select_button" or element.name == AD.gui_vehicles_prefix .. "master_deselect_button" then
       local any_selected = false
@@ -578,7 +555,6 @@ return function(M)
           player_vehicles.update_master_header_controls(player, v_list)
         end
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "master select toggle executed")
       return
 
     elseif AD.prefixed(element.name, AD.gui_vehicles_prefix .. "follow_") then
@@ -643,7 +619,6 @@ return function(M)
           player_vehicles.apply_follow_angle_change(player, f_set, row, math.min(360, (f_set.arc_angle or 150) + 5))
         end
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "follow stepper button clicked")
       return
 
     end
@@ -687,7 +662,6 @@ return function(M)
           if M.formation_preview and M.formation_preview.update_preview_slots then
             M.formation_preview.update_preview_slots(player, mode, target_val, g_type)
           end
-          AD.entered_function(AD.EMPTY_TAB, "leave", "settings stepper clicked")
           return
         end
       end
@@ -695,9 +669,7 @@ return function(M)
 
     local id  = AD.number_from_string(element.name, AD_gui.vehicles_id_pattern)
     local state = mod.vehicles[id]
-    AD.show("state", state)
     local vehicle = state and state.entity
-    AD.show("vehicle", vehicle)
 
     if not (vehicle and vehicle.valid) and id then
       vehicle = game.get_entity_by_unit_number(id)
@@ -711,16 +683,13 @@ return function(M)
 
     if not (vehicle and vehicle.valid) then
       if state then
-        AD.writeDebug("Removing invalid vehice from GUIs!")
         AD_vehicle.remove_vehicle(state)
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "not a valid vehicle")
       return
     end
 
     local p_data = player and player.valid and mod.player_data[player.index]
     if AD.prefixed(element.name, col_names.select) or AD.prefixed(element.name, AD.gui_vehicles_prefix .. "sel_btn_") then
-      AD.writeDebug("%s clicked %s!", {AD.argprint(player), AD.argprint(element)})
       local is_already_selected = state and state.selected and
         (state.owner == player.index or state.GCKI_owned_by == player.index or AD_vehicle.vehicle_owner(state) == player)
 
@@ -751,7 +720,6 @@ return function(M)
           end
         end
         if AD_player.select_vehicles(player.index, to_select) > 0 then
-          AD.writeDebug("Give remote control to %s!", {AD.argprint(player)})
           AD_player.player_control(player)
         end
         player_vehicles.update_vehicle_entry(player, state or mod.vehicles[vehicle.unit_number])
@@ -763,7 +731,6 @@ return function(M)
 
     
     elseif AD.prefixed(element.name, col_names.locate) then
-      AD.writeDebug("Locating vehicle %s for player %s", {vehicle.unit_number, player.name})
       if player and player.valid and vehicle and vehicle.valid then
         local ok = pcall(function()
           player.centered_on = vehicle
@@ -783,16 +750,17 @@ return function(M)
     
     elseif AD.prefixed(element.name, col_names.stop) then
       AD_vehicle.notify(state, {"AUTODRIVE-messages.stop"})
-      AD_vehicle.reset_vehicle(state)
+      if math.abs(vehicle.speed or 0) > 0.005 and AD_driving and AD_driving.request_graceful_stop then
+        AD_driving.request_graceful_stop(state, "reset", player.index)
+      else
+        AD_vehicle.reset_vehicle(state)
+      end
       if player_vehicles.refresh_activity_states then
         player_vehicles.refresh_activity_states(player)
       end
 
-    else
-      AD.writeDebug("Nothing to do for %s!", {AD.argprint(element)})
-    end
+end
 
-    AD.entered_function("leave")
   end
 
   player_vehicles.on_gui_text_changed = function(event)
@@ -805,7 +773,6 @@ return function(M)
   
   
   player_vehicles.on_gui_checked_state_changed = function(event)
-    AD.entered_function({event})
 
     local element = event.element
     if not (element and element.valid) then return end
@@ -814,21 +781,17 @@ return function(M)
       player_vehicles.on_gui_click(event)
     end
 
-    AD.entered_function("leave")
   end
 
   
   
   
   player_vehicles.on_gui_switch_state_changed = function(event)
-    AD.entered_function({event})
 
     local element = event.element
     local clicked_switch_state = element and element.valid and element.switch_state
-    AD.show("element.name", element.name)
 
     if not AD.prefixed(element.name, AD.gui_vehicles_prefix) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "Nothing to do for "..AD.argprint(element).."!")
       return
     end
 
@@ -868,7 +831,6 @@ return function(M)
               color = {r = 1, g = 0.25, b = 0.25}
             }
             player.play_sound{path = "utility/cannot_build"}
-            AD.entered_function(AD.EMPTY_TAB, "leave", "escort limit reached")
             return
           end
 
@@ -958,13 +920,11 @@ return function(M)
         player_vehicles.update_master_header_controls(player, vehicle_list)
       end
 
-      AD.entered_function(AD.EMPTY_TAB, "leave", "master follow switch updated")
       return
     end
 
     local player = AD.ascertain_player(event.player_index)
     local id  = AD.number_from_string(element.name, AD_gui.vehicles_id_pattern)
-    AD.show("GUI element id", id)
     local state = mod.vehicles and mod.vehicles[id]
 
     if not (state and state.entity and state.entity.valid) and id then
@@ -979,10 +939,8 @@ return function(M)
 
     if not (state and state.entity and state.entity.valid) then
       if state then
-        AD.writeDebug("Must remove invalid vehicle %s from GUIs!", {state.id or id})
         AD_vehicle.remove_vehicle(state)
       else
-        AD.writeDebug("Vehicle %s has no active state in mod.vehicles", {id})
         if element and element.valid then
           element.switch_state = "left"
         end
@@ -990,7 +948,6 @@ return function(M)
           player_vehicles.remove_vehicle_from_gui(player, {{unit_number = id}})
         end
       end
-      AD.entered_function(AD.EMPTY_TAB, "leave", "invalid vehicle")
       return
     end
 
@@ -998,7 +955,6 @@ return function(M)
 
     if AD.prefixed(event.element.name, col_names.follow) then
       local switch = (vehicle_list and vehicle_list[col_names.follow..id]) or element
-      AD.show("switch", switch)
 
       if switch and switch.valid then
         local p_veh = player.vehicle or (player.character and player.character.vehicle)
@@ -1012,7 +968,6 @@ return function(M)
               text = {"AUTODRIVE-messages.cannot-follow-self"},
               create_at_cursor = true,
             }
-            AD.entered_function(AD.EMPTY_TAB, "leave", "cannot follow self")
             return
           end
 
@@ -1022,7 +977,6 @@ return function(M)
               text = {"AUTODRIVE-messages.no-follow-vehicles-on-surface"},
               create_at_cursor = true,
             }
-            AD.entered_function(AD.EMPTY_TAB, "leave", "different surface")
             return
           end
 
@@ -1035,11 +989,9 @@ return function(M)
               color = {r = 1, g = 0.25, b = 0.25}
             }
             player.play_sound{path = "utility/cannot_build"}
-            AD.entered_function(AD.EMPTY_TAB, "leave", "escort limit reached")
             return
           end
 
-          AD.writeDebug("Switch position: right")
           state.follow = player.index
 
           if AD_vehicle and AD_vehicle.clear_vehicle_orders then
@@ -1065,7 +1017,6 @@ return function(M)
             create_at_cursor = true,
           }
         else
-          AD.writeDebug("Switch position: left")
           if p_data and p_data.escort_order then
             p_data.escort_order[id] = nil
           end
@@ -1117,7 +1068,6 @@ return function(M)
       end
     end
 
-    AD.entered_function("leave")
   end
 
   
@@ -1511,7 +1461,6 @@ return function(M)
   
   
   player_vehicles.on_gui_location_changed = function(event)
-    AD.entered_function({event})
     local elem = event.element
     if elem and elem.valid and elem.name == gui_names.frames.main then
       local player = AD.ascertain_player(event.player_index)
@@ -1519,6 +1468,5 @@ return function(M)
         M.formation_preview.sync_dock_location(player)
       end
     end
-    AD.entered_function("leave")
   end
 end

@@ -1,4 +1,3 @@
-AD.entered_file()
 
 
 
@@ -44,7 +43,6 @@ inputs.emergency_stop = {
 }
 
 
-
 inputs.loop_patrol_order = {
     type = "custom-input",
     name = "autodrive-loop-patrol-order",
@@ -55,7 +53,6 @@ inputs.loop_patrol_order = {
     consuming = "game-only",
     action = "lua",
 }
-
 
 
 inputs.copy_vehicle_settings = {
@@ -92,13 +89,8 @@ inputs.waypoint_decrement = {
     action = "lua",
 }
 
-
 for i, input in pairs(inputs) do
   data:extend({input})
-  AD.created_msg(input)
 end
 
 
-
-
-AD.entered_file("leave")

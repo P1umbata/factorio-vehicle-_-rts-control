@@ -1,12 +1,9 @@
-AD.entered_file()
 
 
 
 
 
 if not (settings.startup["autodrive-add-vehicle-grids"] and settings.startup["autodrive-add-vehicle-grids"].value) then
-  AD.writeDebug("autodrive-add-vehicle-grids disabled, skipping grid assignment")
-  AD.entered_file("leave")
   return
 end
 
@@ -68,4 +65,3 @@ for _, v_type in ipairs({"car", "spider-vehicle"}) do
   end
 end
 
-AD.entered_file("leave")

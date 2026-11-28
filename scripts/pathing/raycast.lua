@@ -138,8 +138,6 @@ return function(common_path)
     return goal
   end
 
-
-
   
   
   
@@ -237,7 +235,6 @@ return function(common_path)
       }
 
       if common_path.master_validate_direct_path(cand_path, ctx.vehicle, state, eff_box, eff_rocks, eff_trees, val_opts) then
-        AD.writeDebug("0-tick direct 4-point detour approved (%s side) around obstacle for vehicle %s!", {cand.side, state.id})
         state.goal = ctx.goal
         common_path.render_target(state)
         common_path.start_driving_path(state, ctx.vehicle, cand_path)
@@ -270,7 +267,6 @@ return function(common_path)
 
     local ray_opts = { find_first_obstacle = true }
     if common_path.master_validate_direct_path and common_path.master_validate_direct_path(direct_path, ctx.vehicle, state, eff_box, eff_rocks, eff_trees, ray_opts) then
-      AD.writeDebug("0-tick direct 2-point path approved for %s! Starting motion immediately.", {ctx.mtype})
       state.goal = ctx.goal
       common_path.render_target(state)
       common_path.start_driving_path(state, ctx.vehicle, direct_path)

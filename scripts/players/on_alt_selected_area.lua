@@ -12,11 +12,9 @@ end
 return function(common_player)
   
   common_player.on_player_alt_selected_area = function(event)
-    AD.entered_function({event})
 
     
     if not event.item or (event.item ~= AD.remote_control_name and not string.find(event.item, "autodrive")) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", AD.argprint(event.item).." is not our remote")
       return
     end
 
@@ -32,7 +30,6 @@ return function(common_player)
         in_cursor.clear()
       end
       AD.output(player, {"AUTODRIVE-misc.player_suspended"})
-      AD.entered_function(AD.EMPTY_TAB, "leave", "player has been suspended from game")
       return
     end
 
@@ -48,14 +45,12 @@ return function(common_player)
     end
 
     if not is_unlocked then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "unlock tech not yet researched by force")
       return
     end
 
     
     local cur_tick = event.tick or (game and game.tick)
     if not event.is_loop and mod.last_loop_patrol_tick and mod.last_loop_patrol_tick[p] == cur_tick then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "duplicate selection event after loop patrol custom input")
       return
     end
 
@@ -351,7 +346,6 @@ return function(common_player)
           leader_state = mod.vehicles and mod.vehicles[leader_id]
         end
         if not leader_state then
-          AD.entered_function("leave")
           return
         end
         leader_state.cleanup_after_tick = nil
@@ -418,7 +412,6 @@ return function(common_player)
               }
               player.play_sound{path = "utility/cannot_build"}
             end
-            AD.entered_function("leave")
             return
           end
 
@@ -459,6 +452,7 @@ return function(common_player)
             local state = sv.state
             local vehicle = sv.vehicle
             if state and vehicle and vehicle.valid and vehicle ~= leader_veh then
+              state.pending_stop = nil
               check_helicopter_takeoff(vehicle, state)
               if AD_vehicle and AD_vehicle.clear_vehicle_orders then
                 AD_vehicle.clear_vehicle_orders(state, {brake = false})
@@ -494,7 +488,6 @@ return function(common_player)
           end
         end
 
-        AD.entered_function("leave")
         return
       end
 
@@ -583,7 +576,6 @@ return function(common_player)
               }
               player.play_sound{path = "utility/cannot_build"}
             end
-            AD.entered_function("leave")
             return
           end
 
@@ -600,6 +592,7 @@ return function(common_player)
             local state = sv.state
             local vehicle = sv.vehicle
             if state and vehicle and vehicle.valid and vehicle ~= (p_char and p_char.vehicle) then
+              state.pending_stop = nil
               check_helicopter_takeoff(vehicle, state)
               if AD_vehicle and AD_vehicle.clear_vehicle_orders then
                 AD_vehicle.clear_vehicle_orders(state, {brake = false, clear_whole_convoy = true})
@@ -625,7 +618,6 @@ return function(common_player)
           end
         end
 
-        AD.entered_function("leave")
         return
       end
 
@@ -752,6 +744,9 @@ return function(common_player)
             end
 
             for _, sv in ipairs(fam_vehicles) do
+              if sv.state then
+                sv.state.pending_stop = nil
+              end
               check_helicopter_takeoff(sv.vehicle, sv.state)
               if sv.state and (sv.state.follow or sv.state.follow_vehicle_id) then
                 if sv.state.follow_vehicle_id and mod.vehicles then
@@ -861,12 +856,14 @@ return function(common_player)
         elseif AD_vehicle and AD_vehicle.update_escort_lines and player and player.valid then
           AD_vehicle.update_escort_lines(player)
         end
-        AD.entered_function("leave")
         return
       end
 
       
       for _, sv in ipairs(selected_vehicles) do
+        if sv.state then
+          sv.state.pending_stop = nil
+        end
         check_helicopter_takeoff(sv.vehicle, sv.state)
         if sv.state then
           sv.state.last_patrol_click_tick = is_loop and game.tick or nil
@@ -964,6 +961,5 @@ return function(common_player)
       end
     end
 
-    AD.entered_function("leave")
   end
 end

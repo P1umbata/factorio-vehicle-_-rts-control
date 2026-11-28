@@ -1,4 +1,3 @@
-AD.entered_file()
 
 
 
@@ -85,10 +84,5 @@ local waypoint_marker = {
 }
 
 data:extend({dummy_legacy, dummy_gate, dummy_combat, proxy, waypoint_marker})
-AD.created_msg(dummy_gate)
-AD.created_msg(dummy_combat)
-AD.created_msg(proxy)
-AD.created_msg(waypoint_marker)
 
 
-AD.entered_file("leave")

@@ -3,6 +3,61 @@
 
 local Collision = {}
 
+local CANDIDATE_NON_OBSTACLE_TYPES = {
+  "resource", "item-entity", "fish", "corpse",
+  "particle", "smoke", "speech-bubble", "sticker",
+  "highlight-box", "flying-text", "unit", "projectile",
+  "construction-robot", "logistic-robot", "item-request-proxy",
+  "fire", "entity-ghost", "tile-ghost", "deconstructible-tile-proxy",
+  "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail",
+  "elevated-straight-rail", "elevated-curved-rail-a", "elevated-curved-rail-b", "elevated-half-diagonal-rail",
+}
+
+local cached_non_obstacle_types = nil
+local cached_non_obstacle_and_vehicle_types = nil
+
+function Collision.get_non_obstacle_filter_types(include_vehicles)
+  if include_vehicles then
+    if cached_non_obstacle_and_vehicle_types ~= nil then
+      return cached_non_obstacle_and_vehicle_types
+    end
+  else
+    if cached_non_obstacle_types ~= nil then
+      return cached_non_obstacle_types
+    end
+  end
+
+  local present = {}
+  if prototypes and prototypes.entity then
+    for _, proto in pairs(prototypes.entity) do
+      present[proto.type] = true
+    end
+  end
+
+  local base_list = {}
+  for i = 1, #CANDIDATE_NON_OBSTACLE_TYPES do
+    local t = CANDIDATE_NON_OBSTACLE_TYPES[i]
+    if present[t] then
+      base_list[#base_list + 1] = t
+    end
+  end
+  cached_non_obstacle_types = base_list
+
+  local veh_list = {}
+  for i = 1, #base_list do
+    veh_list[i] = base_list[i]
+  end
+  if present["car"] then
+    veh_list[#veh_list + 1] = "car"
+  end
+  if present["spider-vehicle"] then
+    veh_list[#veh_list + 1] = "spider-vehicle"
+  end
+  cached_non_obstacle_and_vehicle_types = veh_list
+
+  return include_vehicles and cached_non_obstacle_and_vehicle_types or cached_non_obstacle_types
+end
+
 function Collision.is_tree_entity(ent)
   return ent and ent.valid and (ent.type == "tree")
 end
@@ -72,6 +127,82 @@ end
 
 
 
+
+local prototype_collision_cache = {}
+
+local function get_prototype_obstacle_info(ent)
+  if not (ent and ent.valid) then return nil end
+  local pname = ent.name
+  local cached = pname and prototype_collision_cache[pname]
+  if cached ~= nil and cached.has_obs_meta then
+    return cached
+  end
+
+  local t = ent.type
+  local proto = ent.prototype
+  local e_mask = proto and proto.valid and proto.collision_mask
+  local e_layers = e_mask and (e_mask.layers or e_mask) or nil
+  local p_box = proto and proto.valid and proto.collision_box
+
+  local hw, hh = 0, 0
+  local has_box = false
+  local has_pos_box = false
+  if p_box and p_box.left_top and p_box.right_bottom then
+    local w = math.abs(p_box.right_bottom.x - p_box.left_top.x)
+    local h = math.abs(p_box.right_bottom.y - p_box.left_top.y)
+    hw = w * 0.5
+    hh = h * 0.5
+    has_box = true
+    has_pos_box = (p_box.right_bottom.x - p_box.left_top.x > 0)
+  end
+
+  local is_depot = (pname == "vehicle-depot" or pname == "aai-vehicle-depot" or (pname and string.find(pname, "vehicle%-depot") ~= nil))
+  local is_rail = (t ~= "rail-ramp" and t ~= "rail-support" and string.find(t, "rail") ~= nil and string.find(t, "signal") == nil)
+  local is_train_type = (t == "locomotive" or t == "cargo-wagon" or t == "fluid-wagon" or t == "artillery-wagon")
+  local is_rock = false
+  if t ~= "resource" then
+    if t == "rock" or (proto and proto.valid and proto.count_as_rock_for_filtered_deconstruction) then
+      is_rock = true
+    elseif pname and (string.find(pname, "rock") or string.find(pname, "boulder") or string.find(pname, "rubble")) then
+      is_rock = true
+    end
+  end
+
+  local is_uncond_non_obs = is_depot or (
+    t == "resource" or t == "item-entity" or t == "fish" or t == "corpse" or
+    t == "particle" or t == "smoke" or t == "speech-bubble" or t == "sticker" or
+    t == "highlight-box" or t == "flying-text" or t == "unit" or t == "projectile" or
+    t == "construction-robot" or t == "logistic-robot" or t == "item-request-proxy" or
+    t == "fire" or t == "entity-ghost" or t == "tile-ghost" or t == "deconstructible-tile-proxy"
+  )
+
+  local info = {
+    hw = hw,
+    hh = hh,
+    has_box = has_box,
+    p_box = p_box,
+    has_obs_meta = true,
+    has_pos_box = has_pos_box,
+    e_layers = e_layers,
+    is_uncond_non_obs = is_uncond_non_obs,
+    is_rail = is_rail,
+    is_train_type = is_train_type,
+    is_tree = (t == "tree"),
+    is_rock = is_rock,
+    is_vehicle = (t == "car" or t == "spider-vehicle"),
+    is_character = (t == "character"),
+    is_cliff = (t == "cliff"),
+    is_wall = (t == "wall"),
+    is_gate = (t == "gate"),
+    is_rail_elevated = (t == "rail-ramp" or t == "rail-support"),
+  }
+
+  if pname then
+    prototype_collision_cache[pname] = info
+  end
+  return info
+end
+
 function Collision.master_is_obstacle(ent, vehicle_or_context, options)
   if not (ent and ent.valid) then return false, nil end
 
@@ -105,29 +236,22 @@ function Collision.master_is_obstacle(ent, vehicle_or_context, options)
     return false, nil
   end
 
-  local t = ent.type
+  local pinfo = get_prototype_obstacle_info(ent)
+  if not pinfo then return false, nil end
 
   
-  if t == "resource" or t == "item-entity" or t == "fish" or t == "corpse" or
-     t == "particle" or t == "smoke" or t == "speech-bubble" or t == "sticker" or
-     t == "highlight-box" or t == "flying-text" or t == "unit" or t == "projectile" or
-     t == "construction-robot" or t == "logistic-robot" or t == "item-request-proxy" or
-     t == "fire" or t == "entity-ghost" or t == "tile-ghost" or t == "deconstructible-tile-proxy" then
+  if pinfo.is_uncond_non_obs then
     return false, nil
   end
 
   
-  if Collision.is_depot_entity(ent) then
+  local is_train = pinfo.is_train_type or (not pinfo.is_rail and ent.train ~= nil) or (pinfo.is_rail and ent.train ~= nil)
+  if pinfo.is_rail and not is_train then
     return false, nil
   end
 
   
-  if Collision.is_rail_entity(ent) and not Collision.is_train_entity(ent) then
-    return false, nil
-  end
-
-  
-  if t == "gate" then
+  if pinfo.is_gate then
     local is_friendly_or_neutral = not v_force or ent.force == v_force or ent.force.name == "neutral" or (v_force.is_friend and v_force.is_friend(ent.force))
     if is_friendly_or_neutral then
       return false, nil
@@ -150,12 +274,12 @@ function Collision.master_is_obstacle(ent, vehicle_or_context, options)
   end
 
   
-  if Collision.is_train_entity(ent) then
+  if is_train then
     return true, "train"
   end
 
   
-  if t == "car" or t == "spider-vehicle" then
+  if pinfo.is_vehicle then
     if options and options.ignore_vehicles then
       return false, nil
     end
@@ -166,12 +290,12 @@ function Collision.master_is_obstacle(ent, vehicle_or_context, options)
   end
 
   
-  if t == "character" then
+  if pinfo.is_character then
     return true, "character"
   end
 
   
-  if t == "cliff" then
+  if pinfo.is_cliff then
     if mtype == "spider" then
       return false, nil
     end
@@ -179,7 +303,7 @@ function Collision.master_is_obstacle(ent, vehicle_or_context, options)
   end
 
   
-  if t == "wall" then
+  if pinfo.is_wall then
     if mtype == "spider" then
       return false, nil
     end
@@ -187,7 +311,7 @@ function Collision.master_is_obstacle(ent, vehicle_or_context, options)
   end
 
   
-  if t == "rail-ramp" or t == "rail-support" then
+  if pinfo.is_rail_elevated then
     if mtype == "spider" then
       return false, nil
     end
@@ -195,7 +319,7 @@ function Collision.master_is_obstacle(ent, vehicle_or_context, options)
   end
 
   
-  if Collision.is_tree_entity(ent) then
+  if pinfo.is_tree then
     if mtype == "spider" then
       return false, nil
     end
@@ -208,7 +332,7 @@ function Collision.master_is_obstacle(ent, vehicle_or_context, options)
   end
 
   
-  if Collision.is_rock_entity(ent) then
+  if pinfo.is_rock then
     if mtype == "spider" then
       return false, nil
     end
@@ -226,27 +350,34 @@ function Collision.master_is_obstacle(ent, vehicle_or_context, options)
   end
 
   
-  local v_mask_layers = options and options.v_mask_layers
-  if not v_mask_layers and vehicle_ent then
-    local v_proto = vehicle_ent.prototype
-    local v_mask = v_proto and v_proto.collision_mask
-    if v_mask then
-      v_mask_layers = v_mask.layers or v_mask
+  local e_layers = pinfo.e_layers
+  if e_layers and pinfo.has_pos_box then
+    local v_mask_layers = options and options.v_mask_layers
+    if not v_mask_layers and vehicle_ent then
+      local v_proto = vehicle_ent.prototype
+      local v_mask = v_proto and v_proto.collision_mask
+      if v_mask then
+        v_mask_layers = v_mask.layers or v_mask
+      end
     end
-  end
 
-  if Collision.entity_blocks_vehicle(ent, v_mask_layers) then
-    local box = ent.prototype and ent.prototype.collision_box
-    if box and box.left_top and (box.right_bottom.x - box.left_top.x > 0) then
+    local v_layers = v_mask_layers and (v_mask_layers.layers or v_mask_layers)
+    if v_layers and next(v_layers) then
+      for layer_name, enabled in pairs(v_layers) do
+        if enabled and e_layers[layer_name] then
+          return true, "solid"
+        end
+      end
+      return false, nil
+    end
+
+    if e_layers["is_object"] or e_layers["player"] or e_layers["car"] or e_layers["train"] then
       return true, "solid"
     end
   end
 
   return false, nil
 end
-
-
-local prototype_collision_cache = {}
 
 
 
@@ -265,8 +396,11 @@ function Collision.master_get_prototype_collision(ent)
     return cached
   end
 
-  local proto = (type(ent) == "table" and ent.object_name == "LuaEntityPrototype" and ent)
-             or (type(ent) == "table" and ent.valid and ent.object_name == "LuaEntity" and ent.prototype)
+  if type(ent) ~= "string" and ent.valid and ent.object_name == "LuaEntity" then
+    return get_prototype_obstacle_info(ent)
+  end
+
+  local proto = (type(ent) ~= "string" and ent.object_name == "LuaEntityPrototype" and ent)
              or (prototypes.entity and prototypes.entity[name])
 
   local p_box = proto and proto.valid and proto.collision_box
@@ -347,26 +481,24 @@ function Collision.get_entity_world_collision_box(ent)
   }
 end
 
+function Collision.dist_to_bbox_coords(px, py, min_x, max_x, min_y, max_y)
+  local dx = 0
+  if px < min_x then dx = min_x - px elseif px > max_x then dx = px - max_x end
+  local dy = 0
+  if py < min_y then dy = min_y - py elseif py > max_y then dy = py - max_y end
+  return math.sqrt(dx * dx + dy * dy)
+end
+
 function Collision.dist_to_bbox(pos, ent)
-  local box = Collision.get_entity_world_collision_box(ent)
-  if not (box and box.left_top and box.right_bottom) then
-    local p = ent.position or pos
-    return math.sqrt((p.x - pos.x)^2 + (p.y - pos.y)^2)
+  local min_x, max_x, min_y, max_y = Collision.master_get_entity_world_bbox(ent)
+  if not min_x then
+    local p = (ent and ent.valid and ent.position) or pos
+    local dx = p.x - pos.x
+    local dy = p.y - pos.y
+    return math.sqrt(dx * dx + dy * dy)
   end
 
-  local lt = box.left_top
-  local rb = box.right_bottom
-  local min_x = (lt.x < rb.x) and lt.x or rb.x
-  local max_x = (lt.x > rb.x) and lt.x or rb.x
-  local min_y = (lt.y < rb.y) and lt.y or rb.y
-  local max_y = (lt.y > rb.y) and lt.y or rb.y
-
-  local dx = 0
-  if pos.x < min_x then dx = min_x - pos.x elseif pos.x > max_x then dx = pos.x - max_x end
-  local dy = 0
-  if pos.y < min_y then dy = min_y - pos.y elseif pos.y > max_y then dy = pos.y - max_y end
-
-  return math.sqrt(dx * dx + dy * dy)
+  return Collision.dist_to_bbox_coords(pos.x, pos.y, min_x, max_x, min_y, max_y)
 end
 
 

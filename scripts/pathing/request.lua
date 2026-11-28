@@ -42,9 +42,7 @@ return function(common_path)
     }, true, true
   end
 
-
   
-
 
   
   
@@ -60,12 +58,10 @@ return function(common_path)
     end
 
     local compacted = common_path.compress_path(path, vehicle)
-    AD.show("Compacted path", compacted)
     return compacted
   end
 
   common_path.start_driving_path = function(state, vehicle, path)
-    AD.entered_function({state, vehicle, path})
 
     if common_path.remove_path_rendering then
       common_path.remove_path_rendering(state)
@@ -157,7 +153,6 @@ return function(common_path)
     end
 
     state.path_render_suppressed = nil
-    AD.writeDebugNewBlock("Rendering path!")
     state.path_index = 2
     common_path.render_target(state)
     common_path.render_path(state)
@@ -177,7 +172,6 @@ return function(common_path)
       state.active_destination = state.goal
       AD_vehicle.notify(state, {"AUTODRIVE-messages.driving"})
       common_path.advance_group_launch_queue(state)
-      AD.entered_function("leave", "spidertron native autopilot active")
       return
     end
 
@@ -186,7 +180,6 @@ return function(common_path)
     
     common_path.advance_group_launch_queue(state)
 
-    AD.entered_function("leave")
   end
 
   
@@ -265,9 +258,7 @@ return function(common_path)
   
   
   common_path.master_request_engine_path = function(state, ctx, options)
-    AD.entered_function({state, ctx, options})
     if not (state and ctx and ctx.vehicle and ctx.vehicle.valid and ctx.goal) then
-      AD.entered_function("leave", "invalid state or context")
       return nil
     end
 
@@ -307,7 +298,6 @@ return function(common_path)
 
     if common_path.enqueue_engine_request then
       local res = common_path.enqueue_engine_request(state, ctx, path_args, mode, options and options.extra_data)
-      AD.entered_function("leave", "path request enqueued successfully")
       return res
     end
 
@@ -334,15 +324,12 @@ return function(common_path)
 
       AD_vehicle.notify(state, {"AUTODRIVE-messages.pathing"})
       common_path.render_target(state)
-      AD.entered_function("leave", "path requested successfully")
       return req_id
     else
       common_path.handle_path_failure_with_rescue(state)
-      AD.entered_function("leave", "path request returned nil")
       return nil
     end
   end
-
 
   
   
@@ -377,16 +364,11 @@ return function(common_path)
   end
 
   common_path.request_path = function(state, bounding_box, avoid_rocks, avoid_trees)
-    AD.entered_function({state, bounding_box, avoid_rocks, avoid_trees})
-
-    AD.assert(state, "table", "vehicle state")
-    AD.show("state.goal", state and state.goal)
 
     local vehicle = state and state.entity
     local goal = state and state.goal
 
     if not (vehicle and vehicle.valid and goal) then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "invalid vehicle or goal")
       return
     end
 
@@ -435,25 +417,21 @@ return function(common_path)
     end
 
     
-    if state.drive_mode == "convoy" and state.convoy_status ~= "waiting_entry_path" then
+    if state.drive_mode == "convoy" and state.convoy_status ~= "waiting_entry_path" and state.convoy_status ~= "dispersing" then
       if state.convoy_status == "waiting_master_path" then
-        AD.entered_function("leave", "convoy waiting for master path")
         return
       end
       if state.convoy_id and AD_driving and AD_driving.convoy and AD_driving.convoy.reconnect_to_convoy_path then
         local reconnected = AD_driving.convoy.reconnect_to_convoy_path(state)
         if reconnected then
-          AD.entered_function("leave", "convoy master path reconnected")
           return
         end
       end
-      AD.entered_function("leave", "convoy vehicle holding formation")
       return
     end
 
     local ctx = common_path.get_pathing_context(state, bounding_box, avoid_rocks, avoid_trees)
     if not ctx then
-      AD.entered_function("leave", "no valid context/goal")
       return
     end
 
@@ -480,7 +458,6 @@ return function(common_path)
       local eff_trees = (avoid_trees ~= nil) and avoid_trees or (ctx and ctx.avoid_trees)
 
       if common_path.master_validate_direct_path and common_path.master_validate_direct_path(direct_path, vehicle, state, eff_box, eff_rocks, eff_trees) then
-        AD.writeDebug("0-tick direct convoy entry path approved for vehicle %s to entry target {%s, %s}!", {state.id, entry_target.x, entry_target.y})
         if common_path.subdivide_long_segments then
           direct_path = common_path.subdivide_long_segments(direct_path, 5.0)
         end
@@ -495,7 +472,6 @@ return function(common_path)
       end
 
       
-      AD.writeDebug("Convoy entry path obstructed for vehicle %s! Enqueueing engine detour request to entry target {%s, %s}.", {state.id, entry_target.x, entry_target.y})
       common_path.master_request_engine_path(state, ctx, {
         mode = "convoy_entry",
         avoid_rocks = ctx.avoid_rocks,
@@ -534,7 +510,6 @@ return function(common_path)
 
     
     if common_path.plan_airplane_takeoff and common_path.plan_airplane_takeoff(state, ctx, bounding_box, avoid_rocks, avoid_trees) then
-      AD.entered_function("leave", "airplane takeoff runway approved or rejected")
       return state
     end
 
@@ -542,7 +517,6 @@ return function(common_path)
     local can_try_direct = not state.current_candidate_start and not state.skip_direct_path
     state.skip_direct_path = nil
     if can_try_direct and common_path.try_direct_path(state, ctx, bounding_box, avoid_rocks, avoid_trees) then
-      AD.entered_function("leave", "0-tick direct path approved")
       return state
     end
 
@@ -553,8 +527,6 @@ return function(common_path)
       if approach_goal and (approach_goal.x ~= ctx.goal.x or approach_goal.y ~= ctx.goal.y) then
         state.water_shore_goal = ctx.goal
         engine_goal = approach_goal
-        AD.writeDebug("Watercraft: shoreline goal {%s, %s} shifted to approach goal {%s, %s} for C++ engine pathfind.",
-                      {ctx.goal.x, ctx.goal.y, approach_goal.x, approach_goal.y})
       else
         state.water_shore_goal = nil
       end
@@ -572,7 +544,6 @@ return function(common_path)
       start = engine_start,
       goal = engine_target,
     })
-    AD.entered_function("leave")
     return state
   end
 
@@ -595,9 +566,6 @@ return function(common_path)
       if (state.touch_push_ticks and state.touch_push_ticks > 0) or
          (state.aura_override_ticks and state.aura_override_ticks > 0) then
         state.repath_after_tick = game.tick + 10
-        if AD.is_debug then
-          AD.entered_function(AD.EMPTY_TAB, "leave", "waiting for rollback before repath")
-        end
         return true
       end
       
@@ -613,9 +581,6 @@ return function(common_path)
       end
     end
 
-    if AD.is_debug then
-      AD.entered_function(AD.EMPTY_TAB, "leave", "waiting for repath_after_tick")
-    end
     return true
   end
 

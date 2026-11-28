@@ -17,17 +17,14 @@ return function(driving)
     if not (vehicle and vehicle.valid) then return 0.0016 end
 
     local proto = vehicle.prototype
-    local weight = 1000.0
-    if proto then
-      local ok, w = pcall(function() return proto.weight end)
-      if ok and w and w > 0 then weight = w end
-    end
+    local w = proto and proto.weight
+    local weight = (w and w > 0) and w or 1000.0
 
     
     local f_mod = 1.0
     if vehicle.type == "car" then
-      local ok, f = pcall(function() return vehicle.friction_modifier end)
-      if ok and f ~= nil then f_mod = f end
+      local f = vehicle.friction_modifier
+      if f ~= nil then f_mod = f end
     end
     f_mod = math.max(0.0, math.min(10.0, f_mod))
 
@@ -182,22 +179,20 @@ return function(driving)
     return dist + 1.0
   end
 
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  driving.master_get_vehicle_max_fuel_speed = function(vehicle, state)
-    if not (vehicle and vehicle.valid) then return 0.0, "invalid" end
+  local LOOKAHEAD_CACHE_TTL = 30
 
+  local function is_speed_cache_valid(cached_tick, cached_mode, cached_takeoff, cached_sgen, dirty, state, tick, sgen)
+    if not state or dirty or not cached_tick then return false end
+    if cached_sgen ~= sgen or cached_mode ~= state.drive_mode then return false end
+    local cur_takeoff = (state.is_taking_off and true or false)
+    if cached_takeoff ~= cur_takeoff then return false end
+    return tick >= cached_tick and (tick - cached_tick) < LOOKAHEAD_CACHE_TTL
+  end
+
+  local function eval_vehicle_max_fuel_speed(vehicle, state)
     local train = vehicle.train
     if train and train.valid then
-      local t_spd = math.max(math.abs(train.max_forward_speed or 0), math.abs(train.max_backward_speed or 0))
-      return t_spd, "train:" .. tostring(math.floor(t_spd * 10000 + 0.5))
+      return math.max(math.abs(train.max_forward_speed or 0), math.abs(train.max_backward_speed or 0))
     end
 
     local mod_cap = (AD_vehicle and AD_vehicle.get_max_speed and AD_vehicle.get_max_speed(vehicle)) or (100.0 / 216.0)
@@ -209,12 +204,10 @@ return function(driving)
     end
 
     if vehicle.type ~= "car" then
-      return mod_cap, "noncar:" .. tostring(math.floor(mod_cap * 10000 + 0.5))
+      return mod_cap
     end
 
     
-    local fuel_name = "none"
-    local fuel_qual = 0
     local fuel_speed_mult = 1.0
     local burner = vehicle.burner
     if burner and burner.valid then
@@ -235,8 +228,7 @@ return function(driving)
         end
       end
       if item_proto then
-        fuel_name = item_proto.name or "fuel"
-        fuel_qual = (q_proto and q_proto.level) or 0
+        local fuel_qual = (q_proto and q_proto.level) or 0
         local base_mult = item_proto.fuel_top_speed_multiplier or 1.0
         local qual_bonus = item_proto.fuel_top_speed_multiplier_quality_bonus or 0.0
         fuel_speed_mult = math.max(0.1, base_mult + qual_bonus * fuel_qual)
@@ -276,9 +268,39 @@ return function(driving)
       v_fuel = v_tiles_sec / 60.0
     end
 
-    local v_max = (mod_cap and mod_cap > 0) and math.min(v_fuel, mod_cap) or v_fuel
-    local cache_key = fuel_name .. ":" .. tostring(fuel_qual) .. ":" .. tostring(math.floor(exo_mult * 100 + 0.5)) .. ":" .. tostring(math.floor(mod_cap * 10000 + 0.5))
-    return v_max, cache_key
+    return (mod_cap and mod_cap > 0) and math.min(v_fuel, mod_cap) or v_fuel
+  end
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  driving.master_get_vehicle_max_fuel_speed = function(vehicle, state)
+    if not (vehicle and vehicle.valid) then return 0.0, nil end
+
+    local tick = (game and game.tick) or 0
+    local sgen = (mod.settings_generation or 0)
+    if state and state.fuel_speed_val ~= nil
+       and is_speed_cache_valid(state.fuel_speed_tick, state.fuel_speed_mode, state.fuel_speed_takeoff, state.fuel_speed_sgen, state.fuel_speed_dirty, state, tick, sgen) then
+      return state.fuel_speed_val, nil
+    end
+
+    local v_max = eval_vehicle_max_fuel_speed(vehicle, state)
+    if state then
+      state.fuel_speed_tick = tick
+      state.fuel_speed_val = v_max
+      state.fuel_speed_mode = state.drive_mode
+      state.fuel_speed_takeoff = (state.is_taking_off and true or false)
+      state.fuel_speed_sgen = sgen
+      state.fuel_speed_dirty = nil
+    end
+    return v_max, nil
   end
 
   
@@ -292,18 +314,26 @@ return function(driving)
   
   driving.master_get_fixed_lookahead_distance = function(vehicle, state)
     if not (vehicle and vehicle.valid) then return 15.0, 0.0 end
-    local v_max, cache_key = driving.master_get_vehicle_max_fuel_speed(vehicle, state)
-    if state and state.fixed_lookahead_key == cache_key and state.fixed_lookahead_dist then
-      return state.fixed_lookahead_dist, state.fixed_lookahead_v_max or v_max
+
+    local tick = (game and game.tick) or 0
+    local sgen = (mod.settings_generation or 0)
+    if state and state.fixed_lookahead_dist ~= nil
+       and is_speed_cache_valid(state.fixed_lookahead_tick, state.fixed_lookahead_mode, state.fixed_lookahead_takeoff, state.fixed_lookahead_sgen, state.fixed_lookahead_dirty, state, tick, sgen) then
+      return state.fixed_lookahead_dist, state.fixed_lookahead_v_max or 0.0
     end
 
+    local v_max = driving.master_get_vehicle_max_fuel_speed(vehicle, state)
     local full_brake_dist = driving.master_get_braking_distance(vehicle, v_max, 0.0, nil)
     local fixed_dist = math.max(15.0, full_brake_dist)
 
     if state then
-      state.fixed_lookahead_key = cache_key
+      state.fixed_lookahead_tick = tick
       state.fixed_lookahead_v_max = v_max
       state.fixed_lookahead_dist = fixed_dist
+      state.fixed_lookahead_mode = state.drive_mode
+      state.fixed_lookahead_takeoff = (state.is_taking_off and true or false)
+      state.fixed_lookahead_sgen = sgen
+      state.fixed_lookahead_dirty = nil
     end
     return fixed_dist, v_max
   end
@@ -333,7 +363,7 @@ return function(driving)
     elseif dist and dist <= 12.0 then
       local progress = math.max(0.0, math.min(1.0, 1.0 - (dist / 12.0)))
       target_f = base_f + (22.0 - base_f) * (progress * progress)
-    elseif target_speed and target_speed > 0 then
+    elseif target_speed and target_speed >= 0 then
       local cur_v_spd = math.abs(vehicle.speed or 0)
       if cur_v_spd > target_speed then
         local speed_ratio = math.min(1.0, (cur_v_spd - target_speed) / math.max(0.01, cur_v_spd))
@@ -350,7 +380,7 @@ return function(driving)
     end
 
     if math.abs(next_f - cur_f) > 0.01 then
-      pcall(function() vehicle.friction_modifier = next_f end)
+      vehicle.friction_modifier = next_f
     end
   end
 
@@ -369,7 +399,7 @@ return function(driving)
     local cur_f = vehicle.friction_modifier or base_f
     if cur_f > base_f then
       local next_f = math.max(base_f, cur_f - 1.5)
-      pcall(function() vehicle.friction_modifier = next_f end)
+      vehicle.friction_modifier = next_f
     end
   end
 
@@ -422,7 +452,7 @@ return function(driving)
     
     if vehicle.type == "car" then
       
-      if target_speed <= 0.005 and (is_hard_stop or abs_spd <= 0.005 or (state and state.arrived)) then
+      if target_speed <= 0.005 and (is_hard_stop or abs_spd <= 0.005 or (state and state.arrived and not state.pending_stop)) then
         driving.master_hold_vehicle_stop(state, vehicle, true)
         return false, true
       end
@@ -484,7 +514,9 @@ return function(driving)
       if force_zero or (state and state.arrived) or cur_speed <= 0.005 then
         vehicle.speed = 0
         if mtype == "flying" then
-          pcall(function() vehicle.friction_modifier = 50.0 end)
+          if vehicle.friction_modifier ~= 50.0 then
+            vehicle.friction_modifier = 50.0
+          end
         elseif AD_vehicle and AD_vehicle.restore_base_friction then
           AD_vehicle.restore_base_friction(vehicle, state)
         end

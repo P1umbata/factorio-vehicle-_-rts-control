@@ -24,13 +24,18 @@ return function(common_vehicle)
     local setting_buf = (mod and mod.settings and mod.settings.obstacle_clearance_buffer)
                      or (settings and settings.global and settings.global["autodrive-obstacle-clearance-buffer"] and settings.global["autodrive-obstacle-clearance-buffer"].value)
                      or 2.0
+    if setting_buf ~= last_cached_setting_buf then
+      for k in pairs(prototype_metrics_cache) do
+        prototype_metrics_cache[k] = nil
+      end
+      last_cached_setting_buf = setting_buf
+    end
 
     local is_proto_obj = (type(ent) == "table" and ent.object_name == "LuaEntityPrototype")
     local pname = (type(vehicle_or_state) == "string" and vehicle_or_state)
                or (ent and ent.valid and ent.name)
                or "fallback"
-    local cache_key = pname .. "_" .. tostring(setting_buf)
-    local cached = prototype_metrics_cache[cache_key]
+    local cached = prototype_metrics_cache[pname]
 
     if not cached then
       local proto = (is_proto_obj and ent)
@@ -143,10 +148,7 @@ return function(common_vehicle)
         collision_mask= v_mask,
         mask_layers   = mask_layers,
       }
-      prototype_metrics_cache[cache_key] = cached
-      if not prototype_metrics_cache[pname] then
-        prototype_metrics_cache[pname] = cached
-      end
+      prototype_metrics_cache[pname] = cached
     end
 
     

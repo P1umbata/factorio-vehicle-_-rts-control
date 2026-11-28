@@ -1,4 +1,3 @@
-AD.entered_file()
 
 return function(M)
   local player_vehicles, gui_names = M.player_vehicles, M.gui_names
@@ -46,5 +45,4 @@ return function(M)
     end
   end
 
-  AD.entered_file("leave")
 end

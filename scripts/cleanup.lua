@@ -1,4 +1,3 @@
-AD.entered_file()
 
 local cleanup = {}
 
@@ -11,9 +10,7 @@ require("scripts.cleanup.player_force")(cleanup)
 
 
 cleanup.cleanup_all_vehicle_lists = function(flags)
-  AD.entered_function({flags})
 
-  AD.assert(flags, {"table", "nil"}, "nil or table of flags")
   local ignore_GCKI = flags and flags.ignore_GCKI
   local keep_gui = flags and flags.keep_gui
 
@@ -68,8 +65,6 @@ cleanup.cleanup_all_vehicle_lists = function(flags)
     end
   end
 
-  AD.entered_function("leave")
 end
 
-AD.entered_file("leave")
 return cleanup

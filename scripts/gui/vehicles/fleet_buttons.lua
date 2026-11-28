@@ -1,4 +1,3 @@
-AD.entered_file()
 
 return function(M)
   local player_vehicles = M.player_vehicles
@@ -260,6 +259,5 @@ return function(M)
   player_vehicles.render_vehicle_group_buttons = render_vehicle_group_buttons
   M.render_vehicle_group_buttons = render_vehicle_group_buttons
 
-  AD.entered_file("leave")
 end
 

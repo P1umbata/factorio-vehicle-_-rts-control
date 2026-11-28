@@ -7,18 +7,12 @@ return function(M)
   
   
   local function create_gui(player)
-    AD.entered_function({player})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
 
     
     local buttons = mod_gui.get_button_flow(player)
-    AD.show("buttons", buttons)
     local button_name = gui_names.buttons.toggle_gui
-    AD.show("button_name", button_name)
 
     if not (buttons[button_name] and buttons[button_name].valid) then
       local force = player.force
@@ -31,7 +25,6 @@ return function(M)
         visible = true,
         ignored_by_interaction = false,
       })
-      AD.created_msg(buttons[button_name])
     else
       buttons[button_name].visible = true
       buttons[button_name].enabled = true
@@ -49,7 +42,6 @@ return function(M)
         direction = "vertical",
         visible = false,
       })
-      AD.created_msg(gui)
     end
     gui.style.minimal_width = 800
     gui.style.horizontally_stretchable = true
@@ -65,7 +57,6 @@ return function(M)
         dragspace = true,
         close_button_name = gui_names.buttons.main_frame_close,
       })
-      AD.created_msg(header)
     end
 
     
@@ -78,7 +69,6 @@ return function(M)
         visible = true,
         style = "AD_inner_frame",
       })
-      AD.created_msg(inner_frame)
     end
     inner_frame.style.horizontally_stretchable = true
     inner_frame.style.vertically_stretchable = false
@@ -185,7 +175,6 @@ return function(M)
       end
     end
 
-    AD.entered_function("leave")
     return gui
   end
   M.create_gui = create_gui
@@ -194,22 +183,12 @@ return function(M)
   
   
   local function create_table(tab_container, tab_name)
-    AD.entered_function({tab_container, tab_name})
-
-    AD.assert(tab_container, "LuaGuiElement", "GUI element")
-    if not tab_container.valid then
-      AD.arg_err(tab_container, "valid GUI element")
-    end
-    AD.show("tab_container", tab_container)
 
     tab_name = tab_name or gui_names.tables.vehicle_list
-    AD.show("tab_name", tab_name)
 
     local tab = tab_container[tab_name]
-    AD.show("tab", tab)
 
     if not (tab and tab.valid) then
-      AD.writeDebug("Must create %s!", {tab_name})
       tab = tab_container.add({
         type = "table",
         name = tab_name,
@@ -219,10 +198,8 @@ return function(M)
       tab.style.horizontally_stretchable = true
       tab.style.horizontal_spacing = 6
       tab.style.vertical_spacing = 4
-      AD.created_msg(tab)
     end
 
-    AD.entered_function("leave")
     return tab
   end
   M.create_table = create_table
@@ -231,16 +208,10 @@ return function(M)
   
   
   local function get_gui(player, flags)
-    AD.entered_function({player, flags})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
-    AD.assert(flags, {"table", "nil"}, "flags")
 
     local dont_create = flags and flags.dont_create
-    AD.show("dont_create", dont_create)
 
     local gui = player.gui.screen[gui_names.frames.main]
     if gui and gui.valid then
@@ -255,11 +226,9 @@ return function(M)
     end
 
     if not (gui and gui.valid or dont_create) then
-      AD.writeDebug("Must initialize GUI!")
       gui = create_gui(player, flags)
     end
 
-    AD.entered_function("leave")
     return player.gui.screen[gui_names.frames.main]
   end
   M.get_gui = get_gui
@@ -268,20 +237,12 @@ return function(M)
   
   
   local function get_gui_tabcontainer(player, gui, flags)
-    AD.entered_function({player, gui, flags})
 
     player = AD.ascertain_player(player)
-    if not (player and player.valid) then
-      AD.arg_err(player, "player specification")
-    end
-
-    AD.assert(gui, {"LuaGuiElement", "table", "nil"}, "GUI, flags,  or nil")
-    AD.assert(flags, {"table", "nil"}, "flags")
 
     gui, flags = AD_gui.swap_args(gui, flags)
 
     local dont_create = flags and flags.dont_create
-    AD.show("dont_create", dont_create)
 
     if not (gui and gui.valid and gui.name == gui_names.frames.main) then
       gui = get_gui(player, flags)
@@ -304,23 +265,12 @@ return function(M)
     end
 
     local container = get_container()
-    AD.show("container", container)
-    AD.show("gui", gui)
 
-    AD.writeDebugNewBlock("Create GUI to get container?")
-    if container and container.valid then
-      AD.writeDebug("No: already have container!")
-    elseif dont_create then
-      AD.writeDebug("No: forbidden by flag!")
-    else
-      AD.writeDebug("Yes!")
+    if not (container and container.valid) and not dont_create then
       gui = create_gui(player)
       container = get_container()
     end
-    AD.show("container", container)
-    AD.show("gui", gui)
 
-    AD.entered_function("leave")
     return container
   end
   M.get_gui_tabcontainer = get_gui_tabcontainer

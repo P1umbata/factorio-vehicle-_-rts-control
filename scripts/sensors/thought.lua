@@ -103,13 +103,24 @@ local function get_vehicle_thought_state(state, vehicle)
   return COLORS.idle, "idle"
 end
 
+local VISUAL_KEY_MAP = {
+  ["autodrive-visual-show-status-ring"] = "show_status_ring",
+  ["visual_show_status_ring"] = "show_status_ring",
+  ["autodrive-visual-show-scanner-safe"] = "show_scanner_safe",
+  ["visual_show_scanner_safe"] = "show_scanner_safe",
+  ["autodrive-visual-show-scanner-blocked"] = "show_scanner_blocked",
+  ["visual_show_scanner_blocked"] = "show_scanner_blocked",
+  ["autodrive-visual-show-scanner-target"] = "show_scanner_target",
+  ["visual_show_scanner_target"] = "show_scanner_target",
+  ["autodrive-visual-scanner-safe-color"] = "visual_scanner_safe_color",
+  ["autodrive-visual-scanner-blocked-color"] = "visual_scanner_blocked_color",
+  ["autodrive-visual-scanner-target-color"] = "visual_scanner_target_color",
+}
+
 
 local function get_visual_setting(key, fallback, player)
   if AD and AD.settings_data then
-    local clean_key = key:gsub("^autodrive%-visual%-show%-", "show_")
-                         :gsub("^autodrive%-visual%-", "")
-                         :gsub("^visual_show_", "show_")
-                         :gsub("^visual_", "")
+    local clean_key = VISUAL_KEY_MAP[key] or key
     return AD.settings_data.get_visual(clean_key, player, fallback)
   end
   if mod and mod.settings and mod.settings[key] ~= nil then
@@ -337,8 +348,13 @@ thought_sensor.tick_thought = function(vehicle, state)
   if not (vehicle and vehicle.valid) then return end
 
   
-  local player = state and (state.owner or state.player or state.player_index)
-  local show_status_frame = (get_visual_setting("show_status_ring", false, player) == true)
+  local show_status_frame
+  if mod and mod.settings and mod.settings.visual_show_status_ring ~= nil then
+    show_status_frame = (mod.settings.visual_show_status_ring == true)
+  else
+    local player = state and (state.owner or state.player or state.player_index)
+    show_status_frame = (get_visual_setting("show_status_ring", false, player) == true)
+  end
   if not show_status_frame then
     destroy_thought_renderings(state)
     return

@@ -10,7 +10,6 @@ common.modName = "vehicle-_-rts-control"
 common.modRoot = "__vehicle-_-rts-control__"
 common.shortname = "AD"
 common.EMPTY_TAB = {}
-common.is_debug = false
 common.MAX_ESCORT_VEHICLES = 20
 common.formation_preview_surface_name = "autodrive_formation_preview"
 
@@ -65,26 +64,6 @@ end
 
 AD = common
 
-
-common.writeDebug = function() end
-common.writeDebugNewBlock = function() end
-common.show = function() end
-common.entered_function = function() end
-common.entered_file = function() end
-common.entered_event = function() end
-common.created_msg = function() end
-common.modified_msg = function() end
-common.nothing_to_do = function() end
-common.arg_err = function() end
-common.assert = function() return true end
-common.print = function() end
-
-common.argprint = function(x)
-  if common.is_debug and type(x) == "table" then
-    return serpent and serpent.line(x) or tostring(x)
-  end
-  return tostring(x)
-end
 common.enquote = function(text)
   return (text ~= nil) and ('"' .. tostring(text) .. '"') or nil
 end
@@ -332,7 +311,6 @@ end
 
 
 
-
 common.mod_data_name = "autodrive-data"
 
 
@@ -342,12 +320,10 @@ common.vehicle_types = { "car", "spider-vehicle", }
 
 
 common.tech_name_prefix = "autodriving"
-AD.show("common.tech_name_pattern", common.tech_name_pattern)
 
 
 
 common.tech_name_pattern = common.tech_name_prefix.."-%s-tech"
-AD.show("common.tech_name_pattern", common.tech_name_pattern)
 
 
 
@@ -506,14 +482,12 @@ log("common.unlock_tech_map: "..serpent.block(common.unlock_tech_map))
 
 
 
-
 if script then
   
   common.gui_prefix = "AD_"
   common.gui_vehicles_prefix = common.gui_prefix.."vehicles_"
   common.gui_vehicles_map_prefix = common.gui_prefix.."vehicles-map_"
   common.gui_vehicles_camera_prefix = common.gui_prefix.."vehicles-camera_"
-
 
   
   common.ZOOM_DEFAULT = 1
@@ -524,7 +498,6 @@ if script then
   
   common.ZOOM_STEP = 0.05
 
-
   
   
   
@@ -532,7 +505,6 @@ if script then
   
   
   
-
 
   
   common.name_offset = {x = 0, y = .5}
@@ -547,11 +519,7 @@ end
 
 
 
-
-
-
 common.get_startup_settings= function()
-  common.entered_function()
 
   
   
@@ -559,21 +527,18 @@ common.get_startup_settings= function()
 
   
 
-  common.entered_function("leave")
 end
 
 
 
 if script then
   common.get_global_settings = function()
-    common.entered_function()
 
     mod.settings = mod.settings or {}
 
     local s = settings.global
     local gs = mod.settings
     local s_name
-
 
     
     
@@ -601,7 +566,6 @@ if script then
     s_name = "autodrive-obstacle-clearance-buffer"
     gs.obstacle_clearance_buffer = common.get_setting_value(s[s_name]) or 2.0
 
-
     
     s_name = "autodrive-path-line-thickness"
     gs.path_line_width = common.get_setting_value(s[s_name]) or 2.0
@@ -624,7 +588,6 @@ if script then
 
     s_name = "autodrive-visual-show-status-ring"
     gs.visual_show_status_ring = (common.get_setting_value(s[s_name]) == true)
-
 
     s_name = "autodrive-visual-show-stuck-arcs"
     gs.visual_show_stuck_arcs = (common.get_setting_value(s[s_name]) == true)
@@ -660,6 +623,8 @@ if script then
     s_name = "autodrive-enable-segment-subdivision"
     gs.enable_segment_subdivision = (common.get_setting_value(s[s_name]) ~= false)
 
+    s_name = "autodrive-separation-enabled"
+    gs.separation_enabled = (common.get_setting_value(s[s_name]) ~= false)
 
     
     
@@ -667,37 +632,15 @@ if script then
     
     s_name = "GCKI-change-force_player-keeps-vehicles"
     gs.GCKI_keep_vehicles_on_force_change = common.get_setting_value(s[s_name])
-    common.show("GCKI_keep_vehicles_on_force_change",
-                gs.GCKI_keep_vehicles_on_force_change)
 
-    
-    
-    s_name = "Schall-TW-woodcutting-enable"
-    gs.Schall_TW_woodcutting_enable = common.get_setting_value(s[s_name]) or nil
-    common.show("Schall_TW_woodcutting_enable", gs.Schall_TW_woodcutting_enable)
-
-    
-    s_name = "Schall-TW-rockcrushing-enable"
-    gs.Schall_TW_rockcrushing_enable = common.get_setting_value(s[s_name]) or nil
-    common.show("Schall_TW_rockcrushing_enable", gs.Schall_TW_rockcrushing_enable)
-
-    
-
-    common.entered_function("leave")
   end
 end
 
 
 
-
-
-
 common.number_from_string = function(look_in, find_pattern)
-  common.assert(look_in, "string")
-  common.assert(find_pattern, "string")
   return tonumber(look_in:match(find_pattern))
 end
-
 
 
 
@@ -705,7 +648,6 @@ end
 common.states_differ = function(a, b)
   return (not a) ~= (not b)
 end
-
 
 
 
@@ -758,7 +700,6 @@ end
 
 
 
-
   
 
   
@@ -771,7 +712,6 @@ end
 
   
   
-
 
 
 
@@ -780,8 +720,6 @@ end
 
 
 common.loc_name = function(entity, flags)
-  common.assert(entity, "LuaEntity", "entity")
-  common.assert(flags, {"table", "nil"}, "nil or table of flags")
 
   local ignore_custom_name = flags and flags.ignore_custom_name
   local ignore_unit_number = flags and flags.ignore_unit_number
@@ -821,9 +759,7 @@ end
 
 
 
-
 common.is_same_loc_string = function(text_a, text_b)
-  common.entered_function({text_a, text_b})
 
   local ret
 
@@ -838,9 +774,7 @@ common.is_same_loc_string = function(text_a, text_b)
       ret = (text_a == text_b)
     end
   end
-common.show("ret", ret)
 
-  common.entered_function("leave")
   return ret
 end
 
@@ -853,12 +787,9 @@ end
 
 
 
-
 common.output = function(player, msg, color)
-  common.entered_function({player, msg, color})
 
   color = common.ascertain_color(color)
-common.show("color", color)
   player = msg and common.ascertain_player(player)
   if player and player.valid then
     
@@ -874,9 +805,6 @@ end
 
 
 
-
-
-
 common.add_to_msg = function(msg, strings)
 
   for a, add in pairs(strings) do
@@ -888,18 +816,14 @@ end
 
 
 
-
 common.format_position = function(position)
-  common.entered_function({position})
   position = common.normalize_position(position)
   return string.format("x=%s, y=%s", position.x, position.y)
 end
 
 
 
-
 common.format_position_short = function(position)
-  common.entered_function({position})
   position = common.normalize_position(position)
   return position.x..", "..position.y
 end
@@ -907,23 +831,14 @@ end
 
 
 
-
 common.swap_args = function(a, b, condition)
-  common.entered_function({a, b, condition})
 
   if a and condition and b == nil then
     b, a = a, nil
-    common.show("a", a)
-    common.show("b", b)
   end
 
-  common.entered_function("leave")
   return a, b
 end
 
 
-
-
-
-common.entered_file("leave")
 return common

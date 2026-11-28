@@ -47,7 +47,7 @@ return {
     
     "HAVE_QUALITY",
     "GCKI", "GCKI_NAME", "GCKI_KEY_NAME",
-    "SHORTWAVE", "NULLIUS", "SHORTCUTS", "BP_SANDBOXES", "TANK_WOODCUTTING",
+    "SHORTWAVE", "NULLIUS", "SHORTCUTS", "BP_SANDBOXES",
   },
 
   ignore = {
