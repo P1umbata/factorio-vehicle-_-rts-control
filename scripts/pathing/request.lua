@@ -72,6 +72,7 @@ return function(common_path)
     state.is_awaiting_queue = nil
     state.path_request = nil
     state.path_request_tick = nil
+    state.tried_ignore_vehicles = nil
     if state.status == "waiting_path" then
       state.status = nil
     end
@@ -263,7 +264,7 @@ return function(common_path)
     end
 
     options = options or {}
-    local ignore_vehicles = (options.ignore_vehicles ~= nil) and options.ignore_vehicles or (not state.disable_ignore_vehicles)
+    local ignore_vehicles = (options.ignore_vehicles == true) and (not state.disable_ignore_vehicles)
     options.ignore_vehicles = ignore_vehicles
     state.last_path_ignored_vehicles = ignore_vehicles
 
@@ -378,6 +379,7 @@ return function(common_path)
     state.is_awaiting_queue = nil
     state.path_request = nil
     state.path_request_tick = nil
+    state.tried_ignore_vehicles = nil
     if state.status == "waiting_path" then
       state.status = nil
     end

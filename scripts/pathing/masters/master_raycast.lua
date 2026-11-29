@@ -427,7 +427,7 @@ return function(common_path)
                       
                       local step_dist = cumulative_dist + cl_t2
                       local curr_buf = full_base_buf
-                      if step_dist < v_size_safe then
+                      if not (options and options.full_buffer) and step_dist < v_size_safe then
                         local t = math.max(0, step_dist / v_size_safe)
                         curr_buf = 0.1 + t * (full_base_buf - 0.1)
                       end
@@ -481,20 +481,18 @@ return function(common_path)
                             end
                           end
 
-                          if not (options and options.check_foreign_vehicles) then
-                            if options and options.find_first_obstacle then
-                              if cl_t2 < first_obs_dist then
-                                first_obs_dist = cl_t2
-                                first_obs = {
-                                  type = "entity",
-                                  entity = ent,
-                                  box = { min_x = min_x, max_x = max_x, min_y = min_y, max_y = max_y },
-                                  hit_pos = { x = px2, y = py2 }
-                                }
-                              end
-                            else
-                              return false
+                          if options and options.find_first_obstacle then
+                            if cl_t2 < first_obs_dist then
+                              first_obs_dist = cl_t2
+                              first_obs = {
+                                type = "entity",
+                                entity = ent,
+                                box = { min_x = min_x, max_x = max_x, min_y = min_y, max_y = max_y },
+                                hit_pos = { x = px2, y = py2 }
+                              }
                             end
+                          else
+                            return false
                           end
                         end
                       end
@@ -512,7 +510,7 @@ return function(common_path)
         end
 
         
-        local need_tile_steps = not (options and (options.check_foreign_vehicles or options.collect_gates))
+        local need_tile_steps = not (options and options.collect_gates)
         if need_tile_steps and mtype == "ground" then
           local water_clearance_r = (v_size_safe / 2.0) + full_base_buf
           local w_seg_min_x = (p1.x < p2.x and p1.x or p2.x) - water_clearance_r
@@ -571,7 +569,7 @@ return function(common_path)
             local step_dist = cumulative_dist + (dist * ratio)
 
             local curr_buf = full_base_buf
-            if step_dist < v_size_safe then
+            if not (options and options.full_buffer) and step_dist < v_size_safe then
               local t = math.max(0, step_dist / v_size_safe)
               curr_buf = 0.1 + t * (full_base_buf - 0.1)
             end

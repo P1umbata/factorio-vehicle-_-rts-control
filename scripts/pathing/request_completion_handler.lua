@@ -178,17 +178,25 @@ return function(common_path)
             state.last_path_ignored_vehicles = nil
             state.disable_ignore_vehicles = true
 
-            local ctx = common_path.get_pathing_context and common_path.get_pathing_context(state)
-            if ctx then
-              local req_id = common_path.master_request_engine_path(state, ctx, { ignore_vehicles = false })
-              if req_id then
-                return
+            if not state.tried_ignore_vehicles then
+              local ctx = common_path.get_pathing_context and common_path.get_pathing_context(state)
+              if ctx then
+                local req_id = common_path.master_request_engine_path(state, ctx, { ignore_vehicles = false })
+                if req_id then
+                  return
+                end
               end
             end
+
+            state.tried_ignore_vehicles = nil
+            state.disable_ignore_vehicles = nil
+            common_path.handle_path_failure_with_rescue(state)
+            return
           end
         end
         state.last_path_ignored_vehicles = nil
         state.disable_ignore_vehicles = nil
+        state.tried_ignore_vehicles = nil
 
         if state.is_patrol and state.in_patrol_approach and path and #path > 1 then
           for k = 1, #path - 1 do
@@ -217,6 +225,17 @@ return function(common_path)
         end
 
         return
+      end
+    end
+
+    if mode == "standard" and not state.tried_ignore_vehicles and not state.disable_ignore_vehicles and not state.radial_pairs and not state.current_candidate_start then
+      local ctx = common_path.get_pathing_context and common_path.get_pathing_context(state)
+      if ctx then
+        state.tried_ignore_vehicles = true
+        local req_id = common_path.master_request_engine_path(state, ctx, { ignore_vehicles = true })
+        if req_id then
+          return
+        end
       end
     end
 

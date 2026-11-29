@@ -5,6 +5,8 @@ return function(common_path)
     return pt and (pt.wait_seconds or pt.is_loop_waypoint or pt.waypoint_id or pt.waypoint_idx)
   end
 
+  local SMOOTH_RAY_OPTS = { full_buffer = true }
+
   
   
   
@@ -68,7 +70,7 @@ return function(common_path)
         
         while true do
           local test_segment = { p_anchor, path[curr_target] }
-          local is_clear = validate_direct(test_segment, vehicle, state)
+          local is_clear = validate_direct(test_segment, vehicle, state, nil, nil, nil, SMOOTH_RAY_OPTS)
 
           if is_clear then
             last_clear = curr_target
@@ -94,7 +96,7 @@ return function(common_path)
           while low <= high do
             local mid = math.floor((low + high) / 2)
             local test_segment = { p_anchor, path[mid] }
-            if validate_direct(test_segment, vehicle, state) then
+            if validate_direct(test_segment, vehicle, state, nil, nil, nil, SMOOTH_RAY_OPTS) then
               best_candidate = mid
               low = mid + 1
             else
@@ -108,7 +110,7 @@ return function(common_path)
           while low <= high do
             local mid = math.floor((low + high) / 2)
             local test_segment = { p_anchor, path[mid] }
-            if validate_direct(test_segment, vehicle, state) then
+            if validate_direct(test_segment, vehicle, state, nil, nil, nil, SMOOTH_RAY_OPTS) then
               best_candidate = mid
               low = mid + 1
             else
