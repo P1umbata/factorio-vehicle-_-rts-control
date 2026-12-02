@@ -239,43 +239,10 @@ return function(convoy)
   end
   convoy.calculate_vehicle_merge_idx = calculate_vehicle_merge_idx
 
-  local function resolve_throat_out_trunk_limit(convoy_data)
-    local trunk_cnt = convoy_data and convoy_data.trunk_segments and #convoy_data.trunk_segments or 0
-    if trunk_cnt == 0 then return nil end
-    if not convoy_data.is_queue_order then
-      return trunk_cnt + 1
-    end
-    local throat_out = convoy_data.throat_out
-    local master = convoy_data.master_path
-    if throat_out and master then
-      for idx, m_pt in ipairs(master) do
-        local pos = m_pt and (m_pt.position or m_pt)
-        if pos and dist_sq(pos, throat_out) < 4.0 then
-          local s_idx = m_pt.trunk_seg_idx or (idx - 1)
-          return math.max(1, s_idx + 1)
-        end
-      end
-    end
-    return trunk_cnt + 1
-  end
-
-  local function sync_skipped_trunk_segments(convoy_data, v_state, assigned_path)
-    if not (convoy_data and not convoy_data.is_patrol and v_state and v_state.id and convoy_data.trunk_segments) then return end
-    if not (AD_path and AD_path.clear_vehicle_trunk_before) then return end
-
-    local first_seg_idx = nil
-    if assigned_path then
-      for _, pt in ipairs(assigned_path) do
-        if pt.is_trunk and pt.trunk_seg_idx then
-          first_seg_idx = pt.trunk_seg_idx
-          break
-        end
-      end
-    end
-
-    local limit_idx = first_seg_idx or resolve_throat_out_trunk_limit(convoy_data)
-    if limit_idx and limit_idx > 1 then
-      AD_path.clear_vehicle_trunk_before(convoy_data, v_state.id, limit_idx)
+  local function sync_skipped_trunk_points(convoy_data, v_state, assigned_path)
+    if not (convoy_data and not convoy_data.is_patrol and v_state and v_state.id) then return end
+    if AD_path and AD_path.sync_convoy_vehicle_master_points then
+      AD_path.sync_convoy_vehicle_master_points(convoy_data, v_state.id, assigned_path)
     end
   end
 
@@ -337,8 +304,8 @@ return function(convoy)
           table.insert(stitched, { position = { x = merge_pt.x, y = merge_pt.y }, is_throat_in = (merge_idx == 1) or nil })
         end
         if convoy_data.is_patrol and v_state.in_patrol_approach and merge_idx and merge_idx > 1 then
-          local m_seg = convoy_data.trunk_segments and convoy_data.trunk_segments[merge_idx - 1]
-          if m_seg and m_seg.is_patrol then
+          local m_pt = convoy_data.master_path and convoy_data.master_path[merge_idx]
+          if m_pt and (m_pt.is_patrol or m_pt.is_persistent) then
             v_state.in_patrol_approach = nil
           end
         end
@@ -366,11 +333,8 @@ return function(convoy)
       local pt = master_pts[idx]
       local is_b1 = (not is_intermediate) and (dist_sq(pt.position, throat_out) < 4.0)
       local seg_idx = pt.trunk_seg_idx or (idx - 1)
-      if convoy_data.trunk_segments and convoy_data.trunk_segments[seg_idx] then
-        local entry = convoy_data.trunk_segments[seg_idx]
-        if entry.expected_vehicles then
-          entry.expected_vehicles[v_state.id] = true
-        end
+      if AD_path and AD_path.retain_path_point then
+        AD_path.retain_path_point(pt, v_state.id)
       end
       table.insert(stitched, {
         position = { x = pt.position.x, y = pt.position.y },
@@ -378,6 +342,7 @@ return function(convoy)
         is_throat_out = is_b1 or nil,
         convoy_id = convoy_data.id,
         trunk_seg_idx = seg_idx,
+        shared_node = pt,
       })
       if is_b1 then
         break
@@ -396,14 +361,7 @@ return function(convoy)
       append_exit_subpath(stitched, exit_pts)
     end
 
-    if AD_path and AD_path.remove_path_rendering then
-      AD_path.remove_path_rendering(v_state)
-    end
-
     local eff_goal = is_intermediate and convoy_data.target or final_slot
-    v_state.path = stitched
-    sync_skipped_trunk_segments(convoy_data, v_state, stitched)
-    v_state.path_index = 1
     v_state.goal = eff_goal
     v_state.last_target_goal = eff_goal
     v_state.saved_main_goal = eff_goal
@@ -415,6 +373,13 @@ return function(convoy)
     v_state.stuck_ticks = 0
     v_state.last_pos_check = nil
 
+    if AD_path and AD_path.replace_vehicle_path then
+      AD_path.replace_vehicle_path(v_state, stitched)
+    else
+      v_state.path = stitched
+    end
+    sync_skipped_trunk_points(convoy_data, v_state, stitched)
+
     local is_spider = v_state.is_spider or (v_entity.type == "spider-vehicle")
     if is_spider and AD_vehicle and AD_vehicle.sync_spider_autopilot then
       AD_vehicle.sync_spider_autopilot(v_state, v_entity)
@@ -422,11 +387,6 @@ return function(convoy)
 
     if not is_intermediate and AD_path and AD_path.render_target then
       AD_path.render_target(v_state)
-    end
-    if AD_path and AD_path.render_path then
-      AD_path.render_path(v_state)
-    else
-      v_state.path_index = #stitched + 1
     end
     AD_vehicle.notify(v_state, {"AUTODRIVE-messages.driving"})
     return true
@@ -500,19 +460,14 @@ return function(convoy)
       end
       append_exit_subpath(updated_path, exit_pts)
 
-      v_state.path = updated_path
-      v_state.path_index = 1
-
-      if AD_path and AD_path.remove_path_rendering then
-        AD_path.remove_path_rendering(v_state)
+      if AD_path and AD_path.replace_vehicle_path then
+        AD_path.replace_vehicle_path(v_state, updated_path)
+      else
+        v_state.path = updated_path
       end
+
       if AD_path and AD_path.render_target then
         AD_path.render_target(v_state)
-      end
-      if AD_path and AD_path.render_path then
-        AD_path.render_path(v_state)
-      else
-        v_state.path_index = #updated_path + 1
       end
     end
   end
@@ -615,8 +570,8 @@ return function(convoy)
       convoy_data.destination_slots = dest_slots
     end
 
-    if not convoy_data.is_queue_order and AD_path and AD_path.clear_trunk_segments_beyond and throat_out then
-      AD_path.clear_trunk_segments_beyond(convoy_data, throat_out)
+    if not convoy_data.is_queue_order and AD_path and AD_path.clear_trunk_points_beyond and throat_out then
+      AD_path.clear_trunk_points_beyond(convoy_data, throat_out)
     end
 
     
@@ -765,6 +720,7 @@ return function(convoy)
         position = { x = compacted_scout[idx].position.x, y = compacted_scout[idx].position.y },
         is_loop_waypoint = is_wpt,
         waypoint_idx = is_wpt and 1 or nil,
+        trunk_seg_idx = (#trunk >= 1) and #trunk or nil,
       })
     end
     convoy_data.master_path = trunk
@@ -789,8 +745,8 @@ return function(convoy)
     end
 
     
-    if convoy_data.trunk_segments then
-      local master_pts = convoy_data.master_path or {}
+    if convoy_data.master_path and #convoy_data.master_path >= 2 and AD_path and AD_path.retain_path_point then
+      local master_pts = convoy_data.master_path
       for idx, v_id in ipairs(convoy_data.vehicles) do
         local v_st = mod.vehicles[v_id]
         local v_ent = v_st and v_st.entity
@@ -799,11 +755,7 @@ return function(convoy)
 
           for m_idx = merge_idx + 1, #master_pts do
             local pt = master_pts[m_idx]
-            local seg_idx = pt.trunk_seg_idx or (m_idx - 1)
-            local entry = convoy_data.trunk_segments[seg_idx]
-            if entry and entry.expected_vehicles then
-              entry.expected_vehicles[v_id] = true
-            end
+            AD_path.retain_path_point(pt, v_id)
             if (not is_intermediate) and pt.position and throat_out and (dist_sq(pt.position, throat_out) < 4.0) then
               break
             end
@@ -812,16 +764,19 @@ return function(convoy)
       end
 
       
-      if convoy_data.trunk_segments[1] and convoy_data.trunk_segments[1].expected_vehicles then
+      if master_pts[2] then
         for _, v_id in ipairs(convoy_data.vehicles) do
-          convoy_data.trunk_segments[1].expected_vehicles[v_id] = true
+          AD_path.retain_path_point(master_pts[2], v_id)
         end
       end
 
       
-      if not convoy_data.is_patrol and convoy_data.trunk_segments[1] and next(convoy_data.trunk_segments[1].expected_vehicles) == nil then
-        if AD_path and AD_path.decrement_trunk_segment then
-          AD_path.decrement_trunk_segment(convoy_data, 1)
+      if not convoy_data.is_patrol and AD_path.release_path_point then
+        for m_idx = 2, #master_pts do
+          local pt = master_pts[m_idx]
+          if pt and (not pt.needed_by or next(pt.needed_by) == nil) then
+            AD_path.release_path_point(pt, nil, false)
+          end
         end
       end
     end
@@ -880,7 +835,6 @@ return function(convoy)
           v_state.convoy_status = "waiting_departure"
           v_state.is_driving = false
           v_state.path = nil
-          v_state.path_index = nil
           v_state.stuck_ticks = 0
           v_state.last_pos_check = nil
           if not is_spider then
@@ -1001,11 +955,8 @@ return function(convoy)
         local pt = convoy_data.master_path[idx]
         local is_b1 = (dist_sq(pt.position, throat_out) < 4.0)
         local seg_idx = pt.trunk_seg_idx or (idx - 1)
-        if convoy_data.trunk_segments and convoy_data.trunk_segments[seg_idx] then
-          local entry = convoy_data.trunk_segments[seg_idx]
-          if entry.expected_vehicles then
-            entry.expected_vehicles[v_state.id] = true
-          end
+        if AD_path and AD_path.retain_path_point then
+          AD_path.retain_path_point(pt, v_state.id)
         end
         table.insert(new_path, {
           position = { x = pt.position.x, y = pt.position.y },
@@ -1013,6 +964,7 @@ return function(convoy)
           is_throat_out = is_b1 or nil,
           convoy_id = convoy_data.id,
           trunk_seg_idx = seg_idx,
+          shared_node = pt,
         })
         if is_b1 then
           added_throat_out = true
@@ -1030,12 +982,6 @@ return function(convoy)
       local exit_pts = convoy.build_safe_exit_subpath and convoy.build_safe_exit_subpath(start_branch, final_slot, compacted_scout, b1_idx, num_pts, v_entity, v_state, convoy_data.id)
       append_exit_subpath(new_path, exit_pts)
 
-      if AD_path and AD_path.remove_path_rendering then
-        AD_path.remove_path_rendering(v_state)
-      end
-
-      v_state.path = new_path
-      v_state.path_index = 1
       v_state.goal = final_slot
       v_state.last_target_goal = final_slot
       v_state.saved_main_goal = final_slot
@@ -1044,17 +990,15 @@ return function(convoy)
       for idx = merge_idx + 1, #convoy_data.master_path do
         local pt = convoy_data.master_path[idx]
         local seg_idx = pt.trunk_seg_idx or (idx - 1)
-        if convoy_data.trunk_segments and convoy_data.trunk_segments[seg_idx] then
-          local entry = convoy_data.trunk_segments[seg_idx]
-          if entry.expected_vehicles then
-            entry.expected_vehicles[v_state.id] = true
-          end
+        if AD_path and AD_path.retain_path_point then
+          AD_path.retain_path_point(pt, v_state.id)
         end
         table.insert(new_path, {
           position = { x = pt.position.x, y = pt.position.y },
           is_trunk = true,
           convoy_id = convoy_data.id,
           trunk_seg_idx = seg_idx,
+          shared_node = pt,
         })
       end
 
@@ -1063,29 +1007,23 @@ return function(convoy)
         new_path[#new_path].waypoint_idx = 1
       end
 
-      if AD_path and AD_path.remove_path_rendering then
-        AD_path.remove_path_rendering(v_state)
-      end
-
-      v_state.path = new_path
-      v_state.path_index = 1
       v_state.goal = convoy_data.target
       v_state.last_target_goal = convoy_data.target
       v_state.saved_main_goal = convoy_data.target
       v_state.entry_goal = nil
     end
 
-    sync_skipped_trunk_segments(convoy_data, v_state, v_state.path)
+    if AD_path and AD_path.replace_vehicle_path then
+      AD_path.replace_vehicle_path(v_state, new_path)
+    else
+      v_state.path = new_path
+    end
+    sync_skipped_trunk_points(convoy_data, v_state, new_path)
     v_state.stuck_ticks = 0
     v_state.last_pos_check = nil
 
     if AD_path and AD_path.render_target then
       AD_path.render_target(v_state)
-    end
-    if AD_path and AD_path.render_path then
-      AD_path.render_path(v_state)
-    else
-      v_state.path_index = #new_path + 1
     end
 
     local is_spider = v_state.is_spider or (v_entity.type == "spider-vehicle")
@@ -1196,18 +1134,13 @@ return function(convoy)
       v_state.last_target_goal = data.final_slot
     end
 
-    v_state.path = new_path
-    v_state.path_index = 1
-    if AD_path and AD_path.remove_path_rendering then
-      AD_path.remove_path_rendering(v_state)
+    if AD_path and AD_path.replace_vehicle_path then
+      AD_path.replace_vehicle_path(v_state, new_path)
+    else
+      v_state.path = new_path
     end
     if AD_path and AD_path.render_target then
       AD_path.render_target(v_state)
-    end
-    if AD_path and AD_path.render_path then
-      AD_path.render_path(v_state)
-    else
-      v_state.path_index = #new_path + 1
     end
   end
 
@@ -1321,8 +1254,8 @@ return function(convoy)
 
     if not is_past_throat then
       if convoy_data.is_patrol and state.in_patrol_approach and chosen_idx and chosen_idx > 1 then
-        local c_seg = convoy_data.trunk_segments and convoy_data.trunk_segments[chosen_idx - 1]
-        if c_seg and c_seg.is_patrol then
+        local m_pt = master[chosen_idx]
+        if m_pt and (m_pt.is_patrol or m_pt.is_persistent) then
           state.in_patrol_approach = nil
         end
       end
@@ -1330,17 +1263,15 @@ return function(convoy)
         local m_pt = master[i]
         local wp = m_pt.position
         local seg_idx = m_pt.trunk_seg_idx or (i - 1)
-        if seg_idx >= 1 and convoy_data.trunk_segments and convoy_data.trunk_segments[seg_idx] then
-          local entry = convoy_data.trunk_segments[seg_idx]
-          if entry.expected_vehicles then
-            entry.expected_vehicles[state.id] = true
-          end
+        if AD_path and AD_path.retain_path_point then
+          AD_path.retain_path_point(m_pt, state.id)
         end
         table.insert(reconnected_path, {
           position = { x = wp.x, y = wp.y },
           is_trunk = true,
           convoy_id = convoy_data.id,
           trunk_seg_idx = (seg_idx >= 1) and seg_idx or nil,
+          shared_node = m_pt,
         })
       end
 
@@ -1350,16 +1281,15 @@ return function(convoy)
     end
     table.insert(reconnected_path, { position = { x = final_slot.x, y = final_slot.y } })
 
-    if AD_path and AD_path.remove_path_rendering then
-      AD_path.remove_path_rendering(state)
-    end
-
     state.goal = final_slot
     state.convoy_slot = final_slot
     state.last_target_goal = final_slot
-    state.path = reconnected_path
-    sync_skipped_trunk_segments(convoy_data, state, reconnected_path)
-    state.path_index = 1
+    if AD_path and AD_path.replace_vehicle_path then
+      AD_path.replace_vehicle_path(state, reconnected_path)
+    else
+      state.path = reconnected_path
+    end
+    sync_skipped_trunk_points(convoy_data, state, reconnected_path)
     state.is_driving = true
     state.convoy_status = "cruising"
     state.stuck_ticks = 0
@@ -1377,16 +1307,8 @@ return function(convoy)
       end
     end
 
-    if AD_path and AD_path.remove_path_rendering then
-      AD_path.remove_path_rendering(state)
-    end
     if AD_path and AD_path.render_target then
       AD_path.render_target(state)
-    end
-    if AD_path and AD_path.render_path then
-      AD_path.render_path(state)
-    else
-      state.path_index = #reconnected_path + 1
     end
     return true
   end

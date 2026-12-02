@@ -701,7 +701,6 @@ local function settle(state, vehicle)
       table.remove(state.path, 1)
     end
   end
-  state.path_index = nil
   local sep = state.sep
   if sep then
     sep.hold_since, sep.hold_by, sep.bias, sep.swerve, sep.pick = nil, nil, 0, nil, nil
@@ -1236,7 +1235,6 @@ return function(driving)
           if AD_path and AD_path.remove_path_rendering then AD_path.remove_path_rendering(state) end
           if AD_path and AD_path.render_target then AD_path.render_target(state) end
           state.path = nil
-          state.path_index = nil
           state.skip_direct_path = true
           state.repath_after_tick = tick + 5
           sep.repath_tick, sep.repath_x, sep.repath_y = tick, pos.x, pos.y
@@ -1309,7 +1307,6 @@ return function(driving)
       state.goal = nil
       state.last_target_goal = nil
       state.path = nil
-      state.path_index = nil
       state.repath_after_tick = nil
       state.path_request = nil
       state.is_awaiting_engine_path = nil

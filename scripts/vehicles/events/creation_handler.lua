@@ -81,24 +81,83 @@ return function(common_vehicle)
 
     
     if old_state and new_entity and new_entity.valid then
-      local new_state = table.deepcopy(old_state)
-      new_state.id = new_entity.unit_number
+      if old_id and old_id ~= new_id and AD_path and AD_path.cancel_active_path_requests then
+        AD_path.cancel_active_path_requests(old_state)
+      end
+
+      local new_state = old_state
+      new_state.id = new_id
       new_state.entity = new_entity
-      mod.vehicles[new_state.id] = new_state
-      if old_id and old_id ~= new_state.id then
+      new_state.entity_name = new_entity.name
+      new_state.last_position = new_entity.position
+      new_state.last_surface = new_entity.surface
+      new_state.last_force = new_entity.force
+      mod.vehicles[new_id] = new_state
+      if old_id and old_id ~= new_id then
         mod.vehicles[old_id] = nil
+
+        if AD_path and AD_path.master_migrate_vehicle_network then
+          AD_path.master_migrate_vehicle_network(old_id, new_id, new_state)
+        end
+        if AD_path and AD_path.migrate_vehicle_point_owners then
+          AD_path.migrate_vehicle_point_owners(new_state, old_id, new_id)
+        end
+
+        
+        local cdata = new_state.convoy_id and mod.active_convoys and mod.active_convoys[new_state.convoy_id]
+        if cdata then
+          if cdata.leader_id == old_id then cdata.leader_id = new_id end
+          for _, arr in ipairs({ cdata.vehicles, cdata.launch_queue }) do
+            if arr then
+              for idx, v in ipairs(arr) do
+                if v == old_id then arr[idx] = new_id end
+              end
+            end
+          end
+          for _, map in ipairs({ cdata.cleared_vehicles, cdata.arrived_vehicles }) do
+            if map and map[old_id] ~= nil then
+              map[new_id] = map[old_id]
+              map[old_id] = nil
+            end
+          end
+          for _, m_vid in ipairs(cdata.vehicles or {}) do
+            local mst = mod.vehicles and mod.vehicles[m_vid]
+            if mst then
+              if mst.convoy_leader == old_id then mst.convoy_leader = new_id end
+              if mst.convoy_front == old_id then mst.convoy_front = new_id end
+              if mst.convoy_rear == old_id then mst.convoy_rear = new_id end
+              if mst.yield_to_vehicle_id == old_id then mst.yield_to_vehicle_id = new_id end
+            end
+          end
+        end
+
+        
+        if new_state.escort_followers then
+          for f_id in pairs(new_state.escort_followers) do
+            local fst = mod.vehicles and mod.vehicles[f_id]
+            if fst and fst.follow_vehicle_id == old_id then
+              fst.follow_vehicle_id = new_id
+            end
+          end
+        end
+        if new_state.follow_vehicle_id then
+          local lst = mod.vehicles and mod.vehicles[new_state.follow_vehicle_id]
+          if lst and lst.escort_followers and lst.escort_followers[old_id] then
+            lst.escort_followers[old_id] = nil
+            lst.escort_followers[new_id] = true
+          end
+        end
       end
 
       local force = new_entity.force
-      local f_data = mod.force_data[force.name]
-
+      local f_data = force and mod.force_data and mod.force_data[force.name]
       if f_data and f_data.vehicles then
         f_data.vehicles[new_id] = new_entity
         f_data.vehicles[old_id] = nil
       end
 
       
-      for p_id, p_data in pairs(mod.player_data or AD.EMPTY_TAB) do
+      for _, p_data in pairs(mod.player_data or AD.EMPTY_TAB) do
         if p_data.last_selected_units and p_data.last_selected_units[old_id] then
           p_data.last_selected_units[old_id] = nil
           p_data.last_selected_units[new_id] = new_entity
@@ -106,17 +165,48 @@ return function(common_vehicle)
       end
 
       
+      local function reset_patrol_legs_for_reroute(st)
+        st.pending_extensions = nil
+        st.is_awaiting_extension_path = nil
+        st.is_replenishing_patrol = nil
+        if st.patrol_leg_nodes then
+          for _, leg_nodes in pairs(st.patrol_leg_nodes) do
+            if AD_path and AD_path.release_path_points then
+              AD_path.release_path_points(leg_nodes, new_id, false, { release_patrol = true })
+            end
+          end
+          st.patrol_leg_nodes = nil
+        end
+      end
+
       local is_flying = AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(new_entity)
       if is_flying then
         new_state.movement_type = "flying"
         new_state.is_flying = true
         new_state.is_taking_off = nil
-        if new_state.goal and AD_path and AD_path.request_path_flying then
+        if new_state.is_patrol then
+          reset_patrol_legs_for_reroute(new_state)
+        end
+        if new_state.goal and not new_state.arrived and AD_path and AD_path.request_path_flying then
           AD_path.request_path_flying(new_state)
         end
       else
         new_state.movement_type = "ground"
         new_state.is_flying = false
+        if new_state.is_patrol then
+          reset_patrol_legs_for_reroute(new_state)
+        end
+        if new_state.goal and not new_state.arrived then
+          if AD_path and AD_path.replace_vehicle_path then
+            AD_path.replace_vehicle_path(new_state, {})
+          else
+            new_state.path = nil
+          end
+          if AD_path and AD_path.request_path then
+            local bbox = AD_path.master_get_expanded_bounding_box and AD_path.master_get_expanded_bounding_box(new_entity, new_state)
+            AD_path.request_path(new_state, bbox)
+          end
+        end
       end
     end
 

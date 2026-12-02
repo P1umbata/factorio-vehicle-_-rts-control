@@ -19,7 +19,7 @@ return function(driving)
     local mode = stop_info and stop_info.mode
     if mode == "clear_orders" then
       if AD_vehicle and AD_vehicle.clear_vehicle_orders then
-        AD_vehicle.clear_vehicle_orders(state, { brake = true, clear_whole_convoy = true })
+        AD_vehicle.clear_vehicle_orders(state, { brake = true })
       elseif AD_vehicle and AD_vehicle.reset_vehicle then
         AD_vehicle.reset_vehicle(state)
       end

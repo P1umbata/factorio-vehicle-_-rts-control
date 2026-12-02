@@ -21,7 +21,6 @@ return function(common_path)
       else
         common_path.remove_path_rendering(state)
         state.path = nil
-        state.path_index = nil
       end
 
       if common_path.cleanup_wait_waypoints then
@@ -61,13 +60,6 @@ return function(common_path)
 
   
   common_path.remove_path_segment = function(state)
-
-    
-    if common_path.remove_waypoint_rendering then
-      common_path.remove_waypoint_rendering(state)
-    end
-
-    
     local popped = nil
     if state.path and #state.path > 0 then
       popped = table.remove(state.path, 1)
@@ -76,16 +68,16 @@ return function(common_path)
         if popped.node_id then
           state.trail_node_id = popped.node_id
         end
+        local vid = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
+        if common_path.release_path_point then
+          common_path.release_path_point(popped, vid)
+        end
       end
     end
 
-    
-    if common_path.sync_lead_segment then
-      common_path.sync_lead_segment(state)
+    if common_path.sync_path_renderings then
+      common_path.sync_path_renderings(state)
     end
-
-    
-    state.path_index = math.max(2, (state.path_index or 3) - 1)
 
     return popped
   end

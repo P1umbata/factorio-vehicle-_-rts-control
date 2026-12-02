@@ -235,42 +235,48 @@ return function(common_path)
   
   
   
-  common_path.cleanup_wait_waypoints = function(target)
+  common_path.cleanup_wait_waypoints = function(target, vehicle_id)
     if not target then return end
 
-    local vid = target.id or (target.entity and target.entity.valid and target.entity.unit_number)
-    if vid and common_path.master_destroy_network then
-      common_path.master_destroy_network("v_" .. tostring(vid))
-      common_path.master_destroy_network("c_" .. tostring(vid))
+    local vid = vehicle_id or (target.entity and target.id) or (target.entity and target.entity.valid and target.entity.unit_number)
+    local release_net = common_path.master_release_network or common_path.master_destroy_network
+
+    if vid and release_net then
+      release_net("v_" .. tostring(vid), vid)
+      release_net("c_" .. tostring(vid), vid)
     end
-    if target.convoy_id and common_path.master_destroy_network then
-      common_path.master_destroy_network("c_" .. tostring(target.convoy_id))
-      common_path.master_destroy_network("v_" .. tostring(target.convoy_id))
+    if target.convoy_id and release_net then
+      release_net("c_" .. tostring(target.convoy_id), vid)
+      release_net("v_" .. tostring(target.convoy_id), vid)
+    elseif not vid and target.id and target.vehicles and release_net then
+      release_net("c_" .. tostring(target.id), nil)
     end
 
     if type(target) == "table" then
       for _, item in pairs(target) do
-        if type(item) == "table" and item.network_id and common_path.master_destroy_network then
-          common_path.master_destroy_network(item.network_id)
+        if type(item) == "table" and item.network_id and release_net then
+          release_net(item.network_id, vid)
         end
       end
-      if target.patrol_leg_renderings then
-        for _, leg_segs in pairs(target.patrol_leg_renderings) do
-          for _, seg in ipairs(leg_segs) do
-            local s = seg.seg or seg
-            if common_path.master_destroy_path_segment then
-              common_path.master_destroy_path_segment(s)
-            end
+      if target.patrol_leg_nodes then
+        for _, leg_nodes in pairs(target.patrol_leg_nodes) do
+          if common_path.release_path_points then
+            common_path.release_path_points(leg_nodes, vid, false, { release_patrol = true })
           end
         end
-        target.patrol_leg_renderings = nil
+        if not vid then
+          target.patrol_leg_nodes = nil
+        end
       end
     end
 
     local list = target.patrol_targets or target.loop_waypoints or target.patrol_spots or target.waypoints_by_id or (target[1] and target)
     if list then
       for _, wpt in pairs(list) do
-        common_path.clear_waypoint_visuals_and_marker(wpt)
+        local net_alive = wpt and wpt.network_id and common_path.master_network_has_owners and common_path.master_network_has_owners(wpt.network_id)
+        if not net_alive then
+          common_path.clear_waypoint_visuals_and_marker(wpt)
+        end
       end
     end
   end

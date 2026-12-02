@@ -154,7 +154,6 @@ return function(common_path)
     end
 
     state.path_render_suppressed = nil
-    state.path_index = 2
     common_path.render_target(state)
     common_path.render_path(state)
 
@@ -313,8 +312,8 @@ return function(common_path)
 
       state.arrived = nil
       state.cleanup_after_tick = nil
-      state.path = nil
       common_path.remove_path_rendering(state)
+      state.path = nil
 
       mod.vehicles[state.id] = state
       mod.path_requests[req_id] = state.id
@@ -335,6 +334,22 @@ return function(common_path)
   
   
   
+  local function tag_initial_path_waypoints(state, path)
+    if not (state and path and #path > 0) then return end
+    if state.is_patrol then
+      if state.in_patrol_approach and #path > 1 then
+        for k = 1, #path - 1 do
+          path[k].is_patrol_approach = true
+        end
+      end
+      path[#path].is_loop_waypoint = true
+      path[#path].waypoint_idx = state.loop_index or 1
+      path[#path].waypoint_id = state.target_waypoint_id
+    else
+      path[#path].is_queue_waypoint = true
+    end
+  end
+
   common_path.request_path_flying = function(state)
     local vehicle = state and state.entity
     local goal = state and state.goal
@@ -348,9 +363,15 @@ return function(common_path)
       local seg_len = common_path.get_flying_segment_length and common_path.get_flying_segment_length(vehicle, state) or 40.0
       raw = common_path.subdivide_long_segments(raw, seg_len)
     end
-    state.path = raw
-    state.path_index = 2
+    tag_initial_path_waypoints(state, raw)
     state.path_render_suppressed = nil
+    if common_path.replace_vehicle_path then
+      common_path.replace_vehicle_path(state, raw)
+    else
+      common_path.remove_path_rendering(state)
+      state.path = raw
+      common_path.render_path(state)
+    end
     state.departed = game.tick
     state.arrived = nil
     if vehicle and vehicle.valid and vehicle.type == "car" and AD_vehicle and AD_vehicle.restore_base_friction then
@@ -359,7 +380,10 @@ return function(common_path)
     state.is_driving = true
     state.active_destination = state.goal
     common_path.render_target(state)
-    common_path.render_path(state)
+    if state.is_patrol and state.patrol_finalized and common_path.replenish_patrol_buffer then
+      state.patrol_tail_idx = state.loop_index or 1
+      common_path.replenish_patrol_buffer(state, vehicle)
+    end
     AD_vehicle.notify(state, {"AUTODRIVE-messages.driving"})
     common_path.advance_group_launch_queue(state)
   end

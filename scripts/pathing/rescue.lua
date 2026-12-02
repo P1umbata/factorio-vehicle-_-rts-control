@@ -295,11 +295,11 @@ return function(common_path)
   common_path.handle_path_failure_with_rescue = function(state)
 
     
+    common_path.remove_path_rendering(state)
+    
     state.path = nil
     state.path_request = nil
     state.riding_state = nil
-    
-    common_path.remove_path_rendering(state)
 
     local vehicle = state and state.entity
     

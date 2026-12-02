@@ -877,7 +877,7 @@ end
                 p_data.escort_order[v_id] = nil
               end
               if AD_vehicle and AD_vehicle.clear_vehicle_orders then
-                AD_vehicle.clear_vehicle_orders(v_state, { brake = true, clear_whole_convoy = true })
+                AD_vehicle.clear_vehicle_orders(v_state, { brake = true })
               else
                 v_state.follow = nil
                 v_state.follow_order = nil
@@ -1022,7 +1022,7 @@ end
           end
 
           if AD_vehicle and AD_vehicle.clear_vehicle_orders then
-            AD_vehicle.clear_vehicle_orders(state, { brake = true, clear_whole_convoy = true })
+            AD_vehicle.clear_vehicle_orders(state, { brake = true })
           else
             state.follow = nil
             state.follow_order = nil

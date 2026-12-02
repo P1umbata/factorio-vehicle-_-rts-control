@@ -257,8 +257,10 @@ return function(common_path)
     end
 
     
+    if common_path.remove_path_rendering then
+      common_path.remove_path_rendering(state)
+    end
     state.path = full_path
-    state.path_index = 2
     state.is_taking_off = true
     state.runway_end = approved_end
     state.is_driving = true

@@ -178,7 +178,7 @@ RemoteOrders.give_order = function(params)
     for _, v_item in ipairs(vehicles) do
       v_item.state.follow = nil
       if AD_vehicle and AD_vehicle.clear_vehicle_orders then
-        AD_vehicle.clear_vehicle_orders(v_item.state, { brake = true, clear_whole_convoy = true })
+        AD_vehicle.clear_vehicle_orders(v_item.state, { brake = true })
       end
       if AD_gui and AD_gui.update_guis then
         AD_gui.update_guis(v_item.state)
@@ -205,7 +205,7 @@ RemoteOrders.give_order = function(params)
       local vehicle = v_item.vehicle
 
       if not queue and AD_vehicle and AD_vehicle.clear_vehicle_orders then
-        AD_vehicle.clear_vehicle_orders(state, { brake = false, clear_whole_convoy = true })
+        AD_vehicle.clear_vehicle_orders(state, { brake = false })
       end
 
       prepare_vehicle_order(v_item, true, false)
@@ -260,7 +260,7 @@ RemoteOrders.give_order = function(params)
       local vehicle = v_item.vehicle
 
       if not queue and AD_vehicle and AD_vehicle.clear_vehicle_orders then
-        AD_vehicle.clear_vehicle_orders(state, { brake = false, clear_whole_convoy = true })
+        AD_vehicle.clear_vehicle_orders(state, { brake = false })
       end
 
       prepare_vehicle_order(v_item, false, queue)
@@ -318,7 +318,7 @@ RemoteOrders.give_order = function(params)
       local vehicle = v_item.vehicle
 
       if not queue and AD_vehicle and AD_vehicle.clear_vehicle_orders then
-        AD_vehicle.clear_vehicle_orders(state, { brake = false, clear_whole_convoy = true })
+        AD_vehicle.clear_vehicle_orders(state, { brake = false })
       end
 
       prepare_vehicle_order(v_item, false, queue)

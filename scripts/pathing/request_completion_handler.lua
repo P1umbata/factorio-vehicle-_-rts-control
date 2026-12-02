@@ -298,7 +298,6 @@ return function(common_path)
           common_path.annotate_path_curvature(compacted, vehicle, state)
         end
         state.path = compacted
-        state.path_index = 2
         if data and data.is_loop_leg then
           for idx = 1, #compacted do
             compacted[idx].is_patrol = true
@@ -375,54 +374,16 @@ return function(common_path)
 
       if data and data.is_loop_leg and data.waypoint_idx then
         local w_idx = data.waypoint_idx
-        state.patrol_leg_renderings = state.patrol_leg_renderings or {}
-        if state.patrol_leg_renderings[w_idx] then
-          for _, old_seg in ipairs(state.patrol_leg_renderings[w_idx]) do
-            if common_path.master_destroy_path_segment then
-              common_path.master_destroy_path_segment(old_seg)
-            end
-          end
-          state.patrol_leg_renderings[w_idx] = nil
-        end
-
-        local new_leg_segments = {}
-        for i = 2, #compacted do
-          local p1 = compacted[i - 1].position or compacted[i - 1]
-          local p2 = compacted[i].position or compacted[i]
-          if p1 and p2 then
-            local is_wpt = (i == #compacted)
-            local seg = common_path.master_draw_path_segment(vehicle.surface, vehicle.force, p1, p2, true, { is_loop_waypoint = is_wpt })
-            if seg then
-              table.insert(new_leg_segments, seg)
-            end
-          end
-        end
-        state.patrol_leg_renderings[w_idx] = new_leg_segments
-
         local vid = state.id or (vehicle and vehicle.valid and vehicle.unit_number)
-        local net_id = vid and ("v_" .. tostring(vid))
-        local net = net_id and mod.waypoint_networks and mod.waypoint_networks[net_id]
-        if net and net.nodes then
-          local waypoints = state.loop_waypoints or state.patrol_spots
-          local prev_idx = (w_idx == 1) and (waypoints and #waypoints) or (w_idx - 1)
-          local prev_wpt = waypoints and waypoints[prev_idx]
-          local prev_nid = prev_wpt and prev_wpt.id
-          local prev_node = prev_nid and net.nodes[prev_nid]
-          if prev_node and prev_node.renders and prev_node.renders.edge_seg then
-            if common_path.master_destroy_path_segment then
-              common_path.master_destroy_path_segment(prev_node.renders.edge_seg)
-            end
-            prev_node.renders.edge_seg = nil
-          end
+        if common_path.render_patrol_leg_points then
+          common_path.render_patrol_leg_points(state, w_idx, compacted, vehicle.surface, vehicle.force, {
+            owner_vid = vid,
+            network_id = vid and ("v_" .. tostring(vid)) or nil,
+            waypoints = state.loop_waypoints or state.patrol_spots,
+          })
         end
-
-        if state.path then
-          state.path_index = #state.path + 1
-        end
+        common_path.render_path(state)
       else
-        if was_path_empty and common_path.clear_stale_segment_renderings then
-          common_path.clear_stale_segment_renderings(state)
-        end
         common_path.render_path(state)
       end
 end

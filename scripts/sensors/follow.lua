@@ -1184,10 +1184,10 @@ follow_sensor.check_follow = function(state)
     state.small_turn_ticks = nil
     state.short_acceleration_ticks = nil
     if state.path then
-      state.path = nil
       if AD_path and AD_path.remove_path_rendering then
         AD_path.remove_path_rendering(state)
       end
+      state.path = nil
     end
     if vehicle.type == "car" then
       AD_vehicle.brake(state)
@@ -1332,10 +1332,10 @@ follow_sensor.check_follow = function(state)
     if dist_to_slot <= SHADOW_THRESHOLD then
       
       if state.path then
-        state.path = nil
         if AD_path and AD_path.remove_path_rendering then
           AD_path.remove_path_rendering(state)
         end
+        state.path = nil
       end
       state.path_request = nil
       state.is_shadow_following = true

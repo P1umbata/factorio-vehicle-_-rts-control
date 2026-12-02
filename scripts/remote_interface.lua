@@ -555,6 +555,38 @@ end
   stop = function(vehicle)
     return RemoteOrders.give_order({ vehicle = vehicle, action = "stop" })
   end,
+
+  
+  is_dummy_needed = function(vehicle_or_id)
+    local vehicle, state
+    if type(vehicle_or_id) == "number" then
+      state = mod.vehicles and mod.vehicles[vehicle_or_id]
+      vehicle = state and state.entity
+    elseif vehicle_or_id and vehicle_or_id.valid then
+      vehicle = vehicle_or_id
+      state = mod.vehicles and mod.vehicles[vehicle.unit_number]
+    end
+    if not (vehicle and vehicle.valid and AD_vehicle and AD_vehicle.has_transport_dummy_goal) then
+      return false
+    end
+    return AD_vehicle.has_transport_dummy_goal(vehicle, state)
+  end,
+
+  sync_vehicle_dummy = function(vehicle_or_id)
+    local vehicle, state
+    if type(vehicle_or_id) == "number" then
+      state = mod.vehicles and mod.vehicles[vehicle_or_id]
+      vehicle = state and state.entity
+    elseif vehicle_or_id and vehicle_or_id.valid then
+      vehicle = vehicle_or_id
+      state = mod.vehicles and mod.vehicles[vehicle.unit_number]
+    end
+    if vehicle and vehicle.valid and AD_vehicle and AD_vehicle.update_vehicle_dummy then
+      AD_vehicle.update_vehicle_dummy(vehicle, state)
+      return true
+    end
+    return false
+  end,
 }
 
 remote.add_interface(AUTODRIVE_NAME, remote_funcs)

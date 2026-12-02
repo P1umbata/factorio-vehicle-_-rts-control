@@ -222,64 +222,38 @@ return function(convoy)
 
     local leader_v = mod.vehicles and mod.vehicles[convoy_data.leader_id]
     local leader_ent = leader_v and leader_v.entity
-    if leader_ent and leader_ent.valid and should_render_trunk and AD_path and AD_path.append_convoy_trunk_segment then
+    if leader_ent and leader_ent.valid and should_render_trunk and AD_path and AD_path.append_convoy_trunk_point then
       local tgt_idx = data.order and data.order.target_idx
-      if convoy_data.is_patrol and tgt_idx then
-        convoy_data.patrol_leg_renderings = convoy_data.patrol_leg_renderings or {}
-        if convoy_data.patrol_leg_renderings[tgt_idx] then
-          for _, old_entry in ipairs(convoy_data.patrol_leg_renderings[tgt_idx]) do
-            if old_entry.seg then
-              local s = old_entry.seg
-              old_entry.seg = nil
-              if AD_path and AD_path.master_destroy_path_segment then
-                AD_path.master_destroy_path_segment(s)
-              end
-              if convoy_data.master_renderings then
-                for idx = #convoy_data.master_renderings, 1, -1 do
-                  if convoy_data.master_renderings[idx] == s then
-                    table.remove(convoy_data.master_renderings, idx)
-                    break
-                  end
-                end
-              end
-            end
-          end
-        end
-        convoy_data.patrol_leg_renderings[tgt_idx] = {}
-      end
-
       local seg_loop_start = (master_start_k == 1 and prev_last_m) and 1 or 2
       for k = seg_loop_start, #new_trunk_segment do
-        local is_last = (k == #new_trunk_segment)
-        local from_pos = (k == 1) and prev_last_m or new_trunk_segment[k - 1].position
-        local opt = {
-          is_loop_waypoint = (convoy_data.is_patrol == true) and is_last or false,
-          is_queue_waypoint = (not convoy_data.is_patrol) and is_last or false,
-        }
-        if is_closing and is_last then
-          opt.skip_dot = true
-        end
-        local seg_idx = AD_path.append_convoy_trunk_segment(convoy_data, from_pos, new_trunk_segment[k], leader_ent.surface, leader_ent.force, opt)
-        new_trunk_segment[k].trunk_seg_idx = seg_idx
-        if convoy_data.is_patrol and tgt_idx and seg_idx and convoy_data.trunk_segments and convoy_data.trunk_segments[seg_idx] then
-          table.insert(convoy_data.patrol_leg_renderings[tgt_idx], convoy_data.trunk_segments[seg_idx])
+        local seg_idx = #convoy_data.master_path - (#new_trunk_segment - k) - 1
+        if seg_idx >= 1 then
+          new_trunk_segment[k].trunk_seg_idx = seg_idx
         end
       end
 
-      if convoy_data.is_patrol and tgt_idx then
-        local c_net_id = "c_" .. tostring(convoy_data.id)
-        local net = mod.waypoint_networks and mod.waypoint_networks[c_net_id]
-        if net and net.nodes and convoy_data.patrol_targets then
-          local prev_idx = (tgt_idx == 1) and #convoy_data.patrol_targets or (tgt_idx - 1)
-          local prev_wpt = convoy_data.patrol_targets[prev_idx]
-          local prev_nid = prev_wpt and prev_wpt.id
-          local prev_node = prev_nid and net.nodes[prev_nid]
-          if prev_node and prev_node.renders and prev_node.renders.edge_seg then
-            if AD_path and AD_path.master_destroy_path_segment then
-              AD_path.master_destroy_path_segment(prev_node.renders.edge_seg)
-            end
-            prev_node.renders.edge_seg = nil
+      if convoy_data.is_patrol and tgt_idx and AD_path.render_patrol_leg_points then
+        AD_path.render_patrol_leg_points(convoy_data, tgt_idx, new_trunk_segment, leader_ent.surface, leader_ent.force, {
+          owners = convoy_data.vehicles,
+          start_k = seg_loop_start,
+          prev_anchor = prev_last_m,
+          is_trunk = true,
+          is_closing = is_closing,
+          network_id = "c_" .. tostring(convoy_data.id),
+          waypoints = convoy_data.patrol_targets,
+        })
+      else
+        for k = seg_loop_start, #new_trunk_segment do
+          local is_last = (k == #new_trunk_segment)
+          local from_pos = (k == 1) and prev_last_m or new_trunk_segment[k - 1].position
+          local opt = {
+            is_loop_waypoint = (convoy_data.is_patrol == true) and is_last or false,
+            is_queue_waypoint = (not convoy_data.is_patrol) and is_last or false,
+          }
+          if is_closing and is_last then
+            opt.skip_dot = true
           end
+          AD_path.append_convoy_trunk_point(convoy_data, from_pos, new_trunk_segment[k], leader_ent.surface, leader_ent.force, opt)
         end
       end
 
@@ -373,21 +347,19 @@ return function(convoy)
         for k = seg_start_k, #new_trunk_segment do
           local pt = new_trunk_segment[k]
           local seg_idx = pt.trunk_seg_idx
-          if seg_idx and convoy_data.trunk_segments and convoy_data.trunk_segments[seg_idx] then
-            local entry = convoy_data.trunk_segments[seg_idx]
-            if entry.expected_vehicles then
-              entry.expected_vehicles[v_state.id] = true
-            end
+          if AD_path and AD_path.retain_path_point then
+            AD_path.retain_path_point(pt, v_state.id)
           end
           table.insert(updated_path, {
             position = { x = pt.position.x, y = pt.position.y },
-            is_trunk = (seg_idx ~= nil),
+            is_trunk = (seg_idx ~= nil) or (pt.is_trunk == true),
             is_loop_waypoint = pt.is_loop_waypoint,
             is_queue_waypoint = pt.is_queue_waypoint,
             waypoint_idx = pt.waypoint_idx,
             waypoint_id = pt.waypoint_id,
             convoy_id = convoy_data.id,
             trunk_seg_idx = seg_idx,
+            shared_node = pt,
           })
         end
 
@@ -399,26 +371,22 @@ return function(convoy)
         end
 
         v_state.goal = data.target
-        v_state.path = updated_path
-        v_state.path_index = 1
         v_state.convoy_status = "cruising"
         v_state.is_driving = true
+
+        if AD_path and AD_path.replace_vehicle_path then
+          AD_path.replace_vehicle_path(v_state, updated_path)
+        else
+          v_state.path = updated_path
+        end
 
         local is_spider = v_state.is_spider or (v_entity and v_entity.valid and v_entity.type == "spider-vehicle")
         if is_spider and AD_vehicle and AD_vehicle.sync_spider_autopilot then
           AD_vehicle.sync_spider_autopilot(v_state, v_entity)
         end
 
-        if AD_path and AD_path.remove_path_rendering then
-          AD_path.remove_path_rendering(v_state)
-        end
         if AD_path and AD_path.render_target then
           AD_path.render_target(v_state)
-        end
-        if AD_path and AD_path.render_path then
-          AD_path.render_path(v_state)
-        else
-          v_state.path_index = #updated_path + 1
         end
       end
     end
@@ -920,8 +888,10 @@ return function(convoy)
         return
       end
 
+      local arrived_vids = convoy_data.vehicles or {}
+      convoy_data.vehicles = {}
       if AD_path and AD_path.master_destroy_network then
-        AD_path.master_destroy_network("c_" .. tostring(convoy_id))
+        AD_path.master_destroy_network("c_" .. tostring(convoy_id), nil, { force_destroy = true })
       end
       if AD_path and AD_path.cleanup_wait_waypoints then
         AD_path.cleanup_wait_waypoints(convoy_data)
@@ -929,7 +899,7 @@ return function(convoy)
       if AD_path and AD_path.clear_convoy_trunk then
         AD_path.clear_convoy_trunk(convoy_data)
       end
-      for _, vid in ipairs(convoy_data.vehicles) do
+      for _, vid in ipairs(arrived_vids) do
         local st = mod.vehicles and mod.vehicles[vid]
         if st then
           st.convoy_id = nil
@@ -982,9 +952,16 @@ return function(convoy)
     end
     convoy_data.vehicles = new_vehicles
 
+    if AD_path and AD_path.release_convoy_vehicle_points then
+      AD_path.release_convoy_vehicle_points(convoy_data, dead_v_id, { release_patrol = true })
+    end
+    if AD_path and AD_path.master_release_network then
+      AD_path.master_release_network("c_" .. tostring(convoy_id), dead_v_id)
+    end
+
     if #new_vehicles == 0 then
       if AD_path and AD_path.master_destroy_network then
-        AD_path.master_destroy_network("c_" .. tostring(convoy_id))
+        AD_path.master_destroy_network("c_" .. tostring(convoy_id), nil, { force_destroy = true })
       end
       if AD_path and AD_path.cleanup_wait_waypoints then
         AD_path.cleanup_wait_waypoints(convoy_data)

@@ -428,6 +428,9 @@ return function(convoy)
       start_grace_tick = game.tick + 60
     }
     mod.active_convoys[convoy_id] = convoy_data
+    if is_loop and AD_path and AD_path.master_retain_network then
+      AD_path.master_retain_network("c_" .. tostring(convoy_id), convoy_data.vehicles)
+    end
 
     for i, sv in ipairs(selected_vehicles) do
       local v_state = sv.state
@@ -469,7 +472,6 @@ return function(convoy)
       v_state.cleanup_after_tick = nil
       v_state.departed = nil
       v_state.path = nil
-      v_state.path_index = nil
       v_state.is_driving = false
       v_state.initial_departure_delay = game.tick + 60
       v_state.radius = 1.0
@@ -589,6 +591,10 @@ return function(convoy)
 
   convoy.abort_convoy_to_standard = function(convoy_id, selected_vehicles, target, event, p, player)
     local convoy_data = mod.active_convoys and mod.active_convoys[convoy_id]
+    local saved_vehicles = convoy_data and convoy_data.vehicles
+    if convoy_data then
+      convoy_data.vehicles = {}
+    end
     if convoy_data and AD_path and AD_path.cleanup_wait_waypoints then
       AD_path.cleanup_wait_waypoints(convoy_data.patrol_targets)
     end
@@ -602,7 +608,7 @@ return function(convoy)
     local vehicles_to_abort = selected_vehicles
     if (not vehicles_to_abort or #vehicles_to_abort == 0) and convoy_data then
       vehicles_to_abort = {}
-      for _, vid in ipairs(convoy_data.vehicles or {}) do
+      for _, vid in ipairs(saved_vehicles or {}) do
         local st = mod.vehicles[vid]
         if st and st.entity and st.entity.valid then
           table.insert(vehicles_to_abort, { state = st, vehicle = st.entity })

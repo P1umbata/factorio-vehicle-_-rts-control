@@ -291,35 +291,15 @@ return function(common_path)
     
     if best_target_idx > 1 then
       local pruned_count = best_target_idx - 1
-      local pruned_trunk_indices = {}
+      local vid = state and (state.id or (vehicle and vehicle.valid and vehicle.unit_number))
       for k = 1, pruned_count do
         local popped = table.remove(path, 1)
-        if popped and popped.trunk_seg_idx then
-          pruned_trunk_indices[popped.trunk_seg_idx] = true
+        if popped and vid and common_path.release_path_point then
+          common_path.release_path_point(popped, vid)
         end
       end
-      if state and state.path == path and state.path_index then
-        state.path_index = math.max(2, state.path_index - pruned_count)
-      end
-      if state and common_path.sync_lead_segment then
-        common_path.sync_lead_segment(state)
-      end
-      
-      if state and state.convoy_id and mod.active_convoys then
-        local cdata = mod.active_convoys[state.convoy_id]
-        if cdata and not cdata.is_patrol and cdata.trunk_segments then
-          local vid = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
-          if vid then
-            if best_target_idx >= 3 and cdata.trunk_segments[1] then
-              pruned_trunk_indices[1] = true
-            end
-            for seg_idx in pairs(pruned_trunk_indices) do
-              if common_path.decrement_trunk_segment then
-                common_path.decrement_trunk_segment(cdata, seg_idx, vid)
-              end
-            end
-          end
-        end
+      if state and state.path == path and common_path.sync_path_renderings then
+        common_path.sync_path_renderings(state)
       end
     end
 

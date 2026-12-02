@@ -487,19 +487,17 @@ return function(common_path)
       state.stuck_ticks = 0
       state.last_pos_check = nil
       state.pos_10s_check = nil
+      
+      if common_path.remove_path_rendering then
+        common_path.remove_path_rendering(state)
+      end
       state.active_destination = nil
       state.path = nil
-      state.path_index = nil
       state.launch_group_id = nil
       state.launch_group_index = nil
       state.initial_departure_delay = nil
       state.repath_after_tick = nil
       state.failed_path_delay_applied = nil
-
-      
-      if common_path.remove_path_rendering then
-        common_path.remove_path_rendering(state)
-      end
       
       if common_path.render_target then
         common_path.render_target(state)
@@ -535,6 +533,13 @@ return function(common_path)
       return path_table
     end
 
+    local resolved_vid = nil
+    if type(v_id) == "number" then
+      resolved_vid = v_id
+    elseif type(v_id) == "table" then
+      resolved_vid = v_id.id or (v_id.entity and v_id.entity.valid and v_id.entity.unit_number)
+    end
+
     local search_limit = #path_table - tail_count
     local i = 1
     while i <= search_limit do
@@ -554,15 +559,18 @@ return function(common_path)
           for k = 1, prev_wpt_idx do
             table.insert(spliced, path_table[k])
           end
+          if resolved_vid and common_path.release_path_point then
+            for k = prev_wpt_idx + 1, end_idx do
+              common_path.release_path_point(path_table[k], resolved_vid)
+            end
+          end
           for k = 2, #new_points do
             local src = new_points[k]
             local pos = src.position or src
             local seg_idx = src.trunk_seg_idx
-            if seg_idx and convoy_data and convoy_data.trunk_segments and convoy_data.trunk_segments[seg_idx] then
-              local entry = convoy_data.trunk_segments[seg_idx]
-              if entry.expected_vehicles and v_id then
-                entry.expected_vehicles[v_id] = true
-              end
+            local shared = src.shared_node or (src.is_trunk and src) or nil
+            if resolved_vid and common_path.retain_path_point then
+              common_path.retain_path_point(shared or src, resolved_vid)
             end
             local p = {
               position = { x = pos.x, y = pos.y },
@@ -571,6 +579,7 @@ return function(common_path)
               is_loop_leg = true,
               convoy_id = src.convoy_id,
               trunk_seg_idx = seg_idx,
+              shared_node = shared,
             }
             if k == #new_points then
               p.is_loop_waypoint = true

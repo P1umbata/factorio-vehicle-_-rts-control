@@ -543,7 +543,7 @@ return function(common_player)
             local state = sv.state
             if state then
               if AD_vehicle and AD_vehicle.clear_vehicle_orders then
-                AD_vehicle.clear_vehicle_orders(state, {brake = true, clear_whole_convoy = true})
+                AD_vehicle.clear_vehicle_orders(state, {brake = true})
               else
                 state.follow = nil
                 state.drive_mode = nil
@@ -595,7 +595,7 @@ return function(common_player)
               state.pending_stop = nil
               check_helicopter_takeoff(vehicle, state)
               if AD_vehicle and AD_vehicle.clear_vehicle_orders then
-                AD_vehicle.clear_vehicle_orders(state, {brake = false, clear_whole_convoy = true})
+                AD_vehicle.clear_vehicle_orders(state, {brake = false})
               end
               state.follow = p
               state.drive_mode = "follow_player"
@@ -890,7 +890,7 @@ return function(common_player)
             sv.state.riding_state = nil
           end
           if AD_vehicle and AD_vehicle.clear_vehicle_orders then
-            AD_vehicle.clear_vehicle_orders(sv.state, {brake = false, clear_whole_convoy = not is_loop})
+            AD_vehicle.clear_vehicle_orders(sv.state, {brake = false})
           else
             sv.state.order_queue = nil
             sv.state.saved_main_goal = nil
@@ -898,7 +898,7 @@ return function(common_player)
             sv.state.pending_extensions = nil
             sv.state.is_awaiting_extension_path = nil
             if AD_path and AD_path.cleanup_wait_waypoints then
-              AD_path.cleanup_wait_waypoints(sv.state)
+              AD_path.cleanup_wait_waypoints(sv.state, sv.state.id)
             end
             sv.state.waypoint_wait_until_tick = nil
             sv.state.waypoint_waiting_pos = nil

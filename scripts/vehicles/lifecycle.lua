@@ -71,14 +71,13 @@ return function(common_vehicle)
     end
     if state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id] then
       local cdata = mod.active_convoys[state.convoy_id]
-      if AD_path and AD_path.unregister_vehicle_from_convoy_trunk then
-        AD_path.unregister_vehicle_from_convoy_trunk(cdata, state.id)
+      if AD_path and AD_path.release_convoy_vehicle_points then
+        AD_path.release_convoy_vehicle_points(cdata, state.id, { release_patrol = true })
       end
     end
 
     
     state.path = nil
-    state.path_index = nil
     state.goal = nil
     state.target_speed = nil
     state.active_destination = nil
@@ -153,7 +152,7 @@ return function(common_vehicle)
 
     
     if AD_path and AD_path.cleanup_wait_waypoints then
-      AD_path.cleanup_wait_waypoints(state)
+      AD_path.cleanup_wait_waypoints(state, state.id)
     end
     state.waypoint_wait_until_tick = nil
     state.waypoint_waiting_pos = nil
@@ -194,8 +193,9 @@ return function(common_vehicle)
       if mod.active_convoys and mod.active_convoys[c_id] then
         local cdata = mod.active_convoys[c_id]
         if options.force_clear_all_convoy or options.clear_whole_convoy then
+          cdata.vehicles = {}
           if AD_path and AD_path.master_destroy_network then
-            AD_path.master_destroy_network("c_" .. tostring(c_id))
+            AD_path.master_destroy_network("c_" .. tostring(c_id), nil, { force_destroy = true })
           end
           if AD_path and AD_path.cleanup_wait_waypoints then
             AD_path.cleanup_wait_waypoints(cdata)
@@ -208,8 +208,9 @@ return function(common_vehicle)
           AD_driving.convoy.handle_convoy_vehicle_loss(state.id, c_id)
         else
           if not cdata.vehicles or #cdata.vehicles <= 1 then
+            cdata.vehicles = {}
             if AD_path and AD_path.master_destroy_network then
-              AD_path.master_destroy_network("c_" .. tostring(c_id))
+              AD_path.master_destroy_network("c_" .. tostring(c_id), nil, { force_destroy = true })
             end
             if AD_path and AD_path.cleanup_wait_waypoints then
               AD_path.cleanup_wait_waypoints(cdata)
@@ -246,18 +247,7 @@ return function(common_vehicle)
 
     
     if not (options and (options.keep_passenger or options.keep_dummy)) and not (state and state.follow) then
-      if vehicle and vehicle.valid then
-        local passenger = vehicle.get_passenger()
-        if passenger and passenger.valid and (passenger.name == AD.dummy_gate_name or passenger.name == AD.dummy_passenger_name) then
-          passenger.destroy()
-        end
-      end
-      if state and state.occupants and state.occupants.dummy then
-        if state.occupants.dummy.valid and (state.occupants.dummy.name == AD.dummy_gate_name or state.occupants.dummy.name == AD.dummy_passenger_name) then
-          state.occupants.dummy.destroy()
-        end
-        state.occupants.dummy = nil
-      end
+      common_vehicle.release_transport_dummy(vehicle, state, options)
     end
     end
 
@@ -274,7 +264,7 @@ return function(common_vehicle)
     end
 
     if AD_path and AD_path.cleanup_wait_waypoints then
-      AD_path.cleanup_wait_waypoints(state)
+      AD_path.cleanup_wait_waypoints(state, state.id)
     end
     AD_path.remove_path_rendering(state)
 
@@ -329,13 +319,9 @@ return function(common_vehicle)
     common_vehicle.stop(state, flags)
 
     local keep_dummy = (flags and (flags.keep_dummy or flags.keep_passenger)) or (state and (state.follow ~= nil or state.follow_vehicle_id ~= nil))
-    if not keep_dummy and state.occupants and state.occupants.dummy then
-      local d = state.occupants.dummy
-      if d.valid and (d.name == AD.dummy_gate_name or d.name == AD.dummy_passenger_name) then
-        d.destroy()
-        state.occupants.dummy = nil
-      end
-      if not next(state.occupants) then
+    if not keep_dummy then
+      common_vehicle.release_transport_dummy(vehicle, state, flags)
+      if state.occupants and not next(state.occupants) then
         state.occupants = nil
       end
     end
@@ -387,7 +373,7 @@ return function(common_vehicle)
     AD_vehiclegroup.remove_from_group(state)
 
     if AD_path and AD_path.cleanup_wait_waypoints then
-      AD_path.cleanup_wait_waypoints(state)
+      AD_path.cleanup_wait_waypoints(state, state.id)
     end
 
     if common_vehicle and common_vehicle.finish_rescue then
@@ -399,8 +385,8 @@ return function(common_vehicle)
     end
     if state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id] then
       local cdata = mod.active_convoys[state.convoy_id]
-      if AD_path and AD_path.unregister_vehicle_from_convoy_trunk then
-        AD_path.unregister_vehicle_from_convoy_trunk(cdata, state.id)
+      if AD_path and AD_path.release_convoy_vehicle_points then
+        AD_path.release_convoy_vehicle_points(cdata, state.id, { release_patrol = true })
       end
     end
 
@@ -471,12 +457,9 @@ return function(common_vehicle)
         AD.remote_call("CustomColor", "unblock_vehicle", vehicle, script.mod_name)
       end
 
-      local char = state.occupants and state.occupants.dummy
-      if char and char.valid then
-        char.destroy()
-      end
+      common_vehicle.release_transport_dummy(vehicle, state, { dying = dying })
 
-      char = state.occupants and state.occupants.driver
+      local char = state.occupants and state.occupants.driver
       if char and char.valid and char.name == AD.dummy_passenger_name and not char.player then
         char.destroy()
       end
@@ -575,68 +558,66 @@ return function(common_vehicle)
   end
 
   
-  common_vehicle.update_vehicle_dummy = function(vehicle, state)
-    if not (vehicle and vehicle.valid) then return end
-    if vehicle.type ~= "car" and vehicle.type ~= "spider-vehicle" then return end
+  common_vehicle.is_combat_dummy_needed_remotely = function(vehicle)
+    if not (vehicle and vehicle.valid) then return false end
+    local iface = (remote.interfaces["vehicle-_-auto-shooting"] and "vehicle-_-auto-shooting")
+               or (remote.interfaces["better_vehicle_auto_shooting"] and "better_vehicle_auto_shooting")
+    if iface and remote.interfaces[iface]["is_dummy_needed"] then
+      local ok, needed = pcall(remote.call, iface, "is_dummy_needed", vehicle)
+      if ok and needed then
+        return true
+      end
+    end
+    return false
+  end
 
-    state = state or (mod.vehicles and mod.vehicles[vehicle.unit_number])
+  
+  common_vehicle.release_transport_dummy = function(vehicle, state, options)
+    local dying = options and options.dying
+    local preserve_for_combat = (not dying) and common_vehicle.is_combat_dummy_needed_remotely(vehicle)
 
-    local mtype = (common_vehicle.master_get_vehicle_movement_type and common_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
-    local is_spider = (mtype == "spider" or vehicle.type == "spider-vehicle" or (state and state.is_spider))
-    local is_flying = (mtype == "flying" or (common_vehicle.is_flying_vehicle and common_vehicle.is_flying_vehicle(vehicle)))
-
-    if is_spider or is_flying then
+    if vehicle and vehicle.valid then
       local passenger = vehicle.get_passenger()
       if passenger and passenger.valid and AD.is_dummy(passenger) then
-        passenger.destroy()
+        if not preserve_for_combat then
+          passenger.destroy()
+        end
       end
-      if state and state.occupants then
-        state.occupants.dummy = nil
-      end
-      return
     end
+
+    if state and state.occupants and state.occupants.dummy then
+      local d = state.occupants.dummy
+      if d.valid and AD.is_dummy(d) and not preserve_for_combat then
+        d.destroy()
+      end
+      state.occupants.dummy = nil
+    end
+  end
+
+  
+  common_vehicle.has_transport_dummy_goal = function(vehicle, state)
+    if not (vehicle and vehicle.valid) then return false end
+    if vehicle.type ~= "car" then return false end
+
+    state = state or (mod.vehicles and mod.vehicles[vehicle.unit_number])
+    if not state then return false end
+
+    local mtype = (common_vehicle.master_get_vehicle_movement_type and common_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
+    if mtype == "spider" or mtype == "flying" or state.is_spider then return false end
+    if common_vehicle.is_flying_vehicle and common_vehicle.is_flying_vehicle(vehicle) then return false end
 
     local passenger = vehicle.get_passenger()
     local driver = vehicle.get_driver()
 
     local is_player_driver = driver and driver.valid and ((driver.object_name == "LuaPlayer") or (driver.object_name == "LuaEntity" and not AD.is_dummy(driver) and (driver.player or driver.associated_player)))
     local is_player_passenger = passenger and passenger.valid and ((passenger.object_name == "LuaPlayer") or (passenger.object_name == "LuaEntity" and not AD.is_dummy(passenger) and (passenger.player or passenger.associated_player)))
-
-    
     local is_aai_driver = driver and driver.valid and driver.name and driver.name:find("%-_%-")
-    if is_aai_driver then
-      if passenger and passenger.valid and AD.is_dummy(passenger) then
-        passenger.destroy()
-      end
-      if state and state.occupants then
-        state.occupants.dummy = nil
-      end
-      return
+
+    if is_aai_driver or is_player_passenger or is_player_driver then
+      return false
     end
 
-    if is_player_passenger then
-      if passenger and passenger.valid and AD.is_dummy(passenger) then
-        passenger.destroy()
-      end
-      if state and state.occupants then
-        state.occupants.dummy = nil
-      end
-      return
-    end
-
-    if is_player_driver then
-      
-      if passenger and passenger.valid and (passenger.name == AD.dummy_gate_name or passenger.name == AD.dummy_passenger_name) then
-        passenger.destroy()
-      end
-      if state and state.occupants then
-        state.occupants.dummy = nil
-      end
-      return
-    end
-
-    
-    local is_hot_aura = state and (
+    local is_hot_aura = (
       (state.hot_aura_ticks and state.hot_aura_ticks > 0) or
       (state.touch_push_ticks and state.touch_push_ticks > 0) or
       (state.aura_override_ticks and state.aura_override_ticks > 0) or
@@ -645,7 +626,7 @@ return function(common_vehicle)
       (state.stuck_points and state.stuck_points >= 3)
     )
 
-    local has_destination_goal = state and (
+    return (
       state.pending_stop ~= nil or
       is_hot_aura or
       (state.path and #state.path > 0) or
@@ -661,7 +642,52 @@ return function(common_vehicle)
       (state.patrol_spots and #state.patrol_spots >= 2) or
       (state.drive_mode == "convoy" and state.convoy_status ~= "waiting_master_path" and state.convoy_status ~= "arrived" and not state.arrived) or
       (state.follow ~= nil or state.follow_vehicle_id ~= nil)
-    )
+    ) and true or false
+  end
+
+  
+  common_vehicle.update_vehicle_dummy = function(vehicle, state)
+    if not (vehicle and vehicle.valid) then return end
+    if vehicle.type ~= "car" and vehicle.type ~= "spider-vehicle" then return end
+
+    state = state or (mod.vehicles and mod.vehicles[vehicle.unit_number])
+
+    local mtype = (common_vehicle.master_get_vehicle_movement_type and common_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
+    local is_spider = (mtype == "spider" or vehicle.type == "spider-vehicle" or (state and state.is_spider))
+    local is_flying = (mtype == "flying" or (common_vehicle.is_flying_vehicle and common_vehicle.is_flying_vehicle(vehicle)))
+
+    if is_spider or is_flying then
+      common_vehicle.release_transport_dummy(vehicle, state)
+      return
+    end
+
+    local passenger = vehicle.get_passenger()
+    local driver = vehicle.get_driver()
+
+    local is_player_driver = driver and driver.valid and ((driver.object_name == "LuaPlayer") or (driver.object_name == "LuaEntity" and not AD.is_dummy(driver) and (driver.player or driver.associated_player)))
+    local is_player_passenger = passenger and passenger.valid and ((passenger.object_name == "LuaPlayer") or (passenger.object_name == "LuaEntity" and not AD.is_dummy(passenger) and (passenger.player or passenger.associated_player)))
+
+    
+    local is_aai_driver = driver and driver.valid and driver.name and driver.name:find("%-_%-")
+    if is_aai_driver then
+      common_vehicle.release_transport_dummy(vehicle, state)
+      return
+    end
+
+    if is_player_passenger then
+      if state and state.occupants then
+        state.occupants.dummy = nil
+      end
+      return
+    end
+
+    if is_player_driver then
+      
+      common_vehicle.release_transport_dummy(vehicle, state)
+      return
+    end
+
+    local has_destination_goal = common_vehicle.has_transport_dummy_goal(vehicle, state)
 
     if has_destination_goal then
       if passenger and passenger.valid and AD.is_dummy(passenger) then
@@ -697,15 +723,7 @@ return function(common_vehicle)
     else
       
       if not (state and (state.follow or state.follow_vehicle_id)) then
-        if passenger and passenger.valid and (passenger.name == AD.dummy_gate_name or passenger.name == AD.dummy_passenger_name) then
-          passenger.destroy()
-        end
-        if state and state.occupants and state.occupants.dummy then
-          if state.occupants.dummy.valid and (state.occupants.dummy.name == AD.dummy_gate_name or state.occupants.dummy.name == AD.dummy_passenger_name) then
-            state.occupants.dummy.destroy()
-          end
-          state.occupants.dummy = nil
-        end
+        common_vehicle.release_transport_dummy(vehicle, state)
       end
     end
   end

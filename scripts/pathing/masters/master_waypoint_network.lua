@@ -62,6 +62,7 @@ return function(common_path)
         force_name = f_name,
         owner_type = owner_type or "vehicle",
         owner_id = owner_id,
+        owners = {},
         nodes = {},
         first_node_id = nil,
         last_node_id = nil,
@@ -69,14 +70,99 @@ return function(common_path)
         is_closed_loop = false,
         next_uid = 0,
       }
+      if owner_id then
+        net.owners[owner_id] = true
+      end
+      local prefix, raw_num = string.match(tostring(network_id), "^([vc])_(%d+)$")
+      if prefix == "v" and raw_num then
+        net.owners[tonumber(raw_num)] = true
+      elseif prefix == "c" and raw_num then
+        local cid = tonumber(raw_num)
+        local cdata = cid and mod.active_convoys and mod.active_convoys[cid]
+        if cdata and cdata.vehicles then
+          for _, vid in ipairs(cdata.vehicles) do
+            net.owners[vid] = true
+          end
+        end
+      end
       mod.waypoint_networks[network_id] = net
     end
     return net
   end
 
-  common_path.master_destroy_network = function(network_id)
+  local function has_active_network_owners(net, network_id, exclude_vid)
+    if not net then return false end
+    if net.owners then
+      for oid in pairs(net.owners) do
+        if oid == exclude_vid or not (mod.vehicles and mod.vehicles[oid]) then
+          net.owners[oid] = nil
+        end
+      end
+      if next(net.owners) ~= nil then
+        return true
+      end
+    end
+    local raw_cid = string.match(tostring(network_id), "^c_(%d+)$")
+    if raw_cid then
+      local cid = tonumber(raw_cid)
+      local cdata = cid and mod.active_convoys and mod.active_convoys[cid]
+      if cdata and cdata.vehicles then
+        for _, vid in ipairs(cdata.vehicles) do
+          if vid ~= exclude_vid and mod.vehicles and mod.vehicles[vid] then
+            return true
+          end
+        end
+      end
+    end
+    return false
+  end
+
+  common_path.master_network_has_owners = function(network_id)
+    local net = network_id and mod.waypoint_networks and mod.waypoint_networks[network_id]
+    return has_active_network_owners(net, network_id, nil)
+  end
+
+  common_path.master_retain_network = function(network_id, vehicle_id_or_list)
+    local net = network_id and mod.waypoint_networks and mod.waypoint_networks[network_id]
+    if not (net and vehicle_id_or_list) then return end
+    net.owners = net.owners or {}
+    if type(vehicle_id_or_list) == "table" then
+      for _, vid in ipairs(vehicle_id_or_list) do
+        if vid then net.owners[vid] = true end
+      end
+    else
+      net.owners[vehicle_id_or_list] = true
+    end
+  end
+
+  common_path.master_release_network = function(network_id, vehicle_id, force_destroy)
+    if not (network_id and mod.waypoint_networks and mod.waypoint_networks[network_id]) then return false end
+    local net = mod.waypoint_networks[network_id]
+    if vehicle_id and net.owners then
+      net.owners[vehicle_id] = nil
+    end
+    if has_active_network_owners(net, network_id, vehicle_id) then
+      return false
+    end
+    if force_destroy == false then
+      
+    end
+    common_path.master_destroy_network(network_id, nil, { force_destroy = true })
+    return true
+  end
+
+  common_path.master_destroy_network = function(network_id, vehicle_id, options)
     if not (network_id and mod.waypoint_networks and mod.waypoint_networks[network_id]) then return end
     local net = mod.waypoint_networks[network_id]
+    local force_flag = options and options.force_destroy
+    if vehicle_id ~= nil then
+      if net.owners then
+        net.owners[vehicle_id] = nil
+      end
+    end
+    if not force_flag and has_active_network_owners(net, network_id, vehicle_id) then
+      return false
+    end
     if net.nodes then
       
       local node_list = {}
@@ -244,6 +330,23 @@ return function(common_path)
   
   
   
+  common_path.master_clear_node_edge_render = function(network_id, node_id)
+    local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
+    local node = net and node_id and net.nodes and net.nodes[node_id]
+    if not node then return false end
+    if node.renders and node.renders.edge_seg then
+      if common_path.master_destroy_path_segment then
+        common_path.master_destroy_path_segment(node.renders.edge_seg)
+      end
+      node.renders.edge_seg = nil
+      return true
+    end
+    return false
+  end
+
+  
+  
+  
   common_path.master_link_nodes = function(network_id, from_id, to_id, options)
     local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
     if not (net and from_id and to_id and net.nodes[from_id] and net.nodes[to_id]) then
@@ -254,10 +357,7 @@ return function(common_path)
     local to_node = net.nodes[to_id]
 
     
-    if from_node.renders and from_node.renders.edge_seg and common_path.master_destroy_path_segment then
-      common_path.master_destroy_path_segment(from_node.renders.edge_seg)
-      from_node.renders.edge_seg = nil
-    end
+    common_path.master_clear_node_edge_render(network_id, from_id)
 
     from_node.next_node_id = to_id
     to_node.prev_node_id = from_id
@@ -299,10 +399,7 @@ return function(common_path)
     end
 
     from_node.next_node_id = nil
-    if from_node.renders and from_node.renders.edge_seg and common_path.master_destroy_path_segment then
-      common_path.master_destroy_path_segment(from_node.renders.edge_seg)
-      from_node.renders.edge_seg = nil
-    end
+    common_path.master_clear_node_edge_render(network_id, from_id)
 
     if to_id == net.first_node_id then
       net.is_closed_loop = false
@@ -418,6 +515,7 @@ return function(common_path)
 
     local node = net.nodes[node_id]
     local vst = mod.vehicles[vehicle_id]
+    common_path.master_retain_network(network_id, vehicle_id)
     vst.target_waypoint = {
       network_id = network_id,
       node_id = node_id,
@@ -484,6 +582,9 @@ return function(common_path)
 
     local node = net.nodes[node_id]
     local cdata = mod.active_convoys[convoy_id]
+    if cdata.vehicles then
+      common_path.master_retain_network(network_id, cdata.vehicles)
+    end
     cdata.target_waypoint = {
       network_id = network_id,
       node_id = node_id,
@@ -530,6 +631,57 @@ return function(common_path)
     if not (network_id and node_id and mod.waypoint_networks) then return nil end
     local net = mod.waypoint_networks[network_id]
     return net and net.nodes and net.nodes[node_id]
+  end
+
+  
+  common_path.master_migrate_vehicle_network = function(old_id, new_id, state)
+    if not (old_id and new_id) or old_id == new_id then return false end
+    local old_net_id = "v_" .. tostring(old_id)
+    local new_net_id = "v_" .. tostring(new_id)
+
+    if mod.waypoint_networks then
+      local old_net = mod.waypoint_networks[old_net_id]
+      if old_net then
+        if mod.waypoint_networks[new_net_id] and mod.waypoint_networks[new_net_id] ~= old_net then
+          common_path.master_destroy_network(new_net_id, nil, { force_destroy = true })
+        end
+        mod.waypoint_networks[new_net_id] = old_net
+        mod.waypoint_networks[old_net_id] = nil
+        old_net.id = new_net_id
+        old_net.owner_id = new_id
+        old_net.owners = old_net.owners or {}
+        old_net.owners[old_id] = nil
+        old_net.owners[new_id] = true
+        if old_net.nodes then
+          for _, node in pairs(old_net.nodes) do
+            node.network_id = new_net_id
+          end
+        end
+      end
+
+      for _, net in pairs(mod.waypoint_networks) do
+        if type(net) == "table" and net.owners and net.owners[old_id] then
+          net.owners[old_id] = nil
+          net.owners[new_id] = true
+        end
+      end
+    end
+
+    if state then
+      if state.target_waypoint and state.target_waypoint.network_id == old_net_id then
+        state.target_waypoint.network_id = new_net_id
+      end
+      for _, list in ipairs({ state.loop_waypoints, state.patrol_spots, state.waypoints_by_id }) do
+        if list then
+          for _, wpt in pairs(list) do
+            if type(wpt) == "table" and (not wpt.network_id or wpt.network_id == old_net_id) then
+              wpt.network_id = new_net_id
+            end
+          end
+        end
+      end
+    end
+    return true
   end
 
 end

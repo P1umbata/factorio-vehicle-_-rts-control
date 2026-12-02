@@ -85,12 +85,8 @@ end
         if vehicle and vehicle.valid and vehicle.type == "car" and AD_vehicle and AD_vehicle.restore_base_friction then
           AD_vehicle.restore_base_friction(vehicle, state)
         end
-        local pass = vehicle.get_passenger()
-        if pass and pass.valid and (pass.name == AD.dummy_gate_name or pass.name == AD.dummy_passenger_name) then
-          pass.destroy()
-          if state and state.occupants then
-            state.occupants.dummy = nil
-          end
+        if AD_vehicle and AD_vehicle.release_transport_dummy then
+          AD_vehicle.release_transport_dummy(vehicle, state)
         end
 
         
@@ -274,7 +270,7 @@ end
 
     if (passenger.name == AD.dummy_gate_name or passenger.name == AD.dummy_passenger_name) and not (v_state and (v_state.follow or v_state.follow_vehicle_id)) then
       
-      if math.abs(ent.speed or 0) <= 0.001 then
+      if math.abs(ent.speed or 0) <= 0.001 and not (AD_vehicle and AD_vehicle.is_combat_dummy_needed_remotely and AD_vehicle.is_combat_dummy_needed_remotely(ent)) then
         passenger.destroy()
         if v_state and v_state.occupants then
           v_state.occupants.dummy = nil

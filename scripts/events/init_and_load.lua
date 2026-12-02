@@ -348,7 +348,6 @@ end
     AD_force.get_force_vehicles()
 
     init_table("path_requests")
-    init_table("path_renderings")
     init_table("active_convoys")
     init_table("convoy_trunk_requests")
     init_table("convoy_entry_requests")
@@ -450,6 +449,10 @@ end
   
   common_events.on_configuration_changed = function(event)
     common_events.on_init()
+
+    if AD_path and AD_path.migrate_legacy_path_renderings then
+      AD_path.migrate_legacy_path_renderings()
+    end
 
     if AD_player and AD_player.purge_all_cursor_renderings then
       AD_player.purge_all_cursor_renderings()

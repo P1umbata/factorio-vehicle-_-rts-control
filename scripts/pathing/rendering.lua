@@ -8,341 +8,119 @@ return function(common_path)
   
   
   
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
 
-  local PATH_RENDER_TTL = 7200 
+  local function get_owner_node(pt)
+    if type(pt) ~= "table" then return nil end
+    return pt.shared_node or pt
+  end
 
-  
-  
-  
-  local function draw_path_segment_pair(surface, force, from, to, is_patrol, options)
-    return common_path.master_draw_path_segment(surface, force, from, to, is_patrol, options)
+  local function is_segment_valid(seg)
+    if not seg then return false end
+    return (seg.game and seg.game.valid) or (seg.chart and seg.chart.valid) or false
   end
 
   local function destroy_segment_pair(seg)
-    common_path.master_destroy_path_segment(seg)
+    if seg and common_path.master_destroy_path_segment then
+      common_path.master_destroy_path_segment(seg)
+    end
+  end
+
+  local function resolve_vehicle_and_id(vehicle_or_state_or_id)
+    if not vehicle_or_state_or_id then return nil, nil end
+    local t = type(vehicle_or_state_or_id)
+    if t == "number" then
+      local v_st = mod.vehicles and mod.vehicles[vehicle_or_state_or_id]
+      return v_st, vehicle_or_state_or_id
+    elseif t == "table" then
+      if vehicle_or_state_or_id.valid and vehicle_or_state_or_id.unit_number then
+        local vid = vehicle_or_state_or_id.unit_number
+        return (mod.vehicles and mod.vehicles[vid]), vid
+      end
+      local vid = vehicle_or_state_or_id.id
+        or (vehicle_or_state_or_id.entity and vehicle_or_state_or_id.entity.valid and vehicle_or_state_or_id.entity.unit_number)
+      return vehicle_or_state_or_id, vid
+    elseif vehicle_or_state_or_id.valid and vehicle_or_state_or_id.unit_number then
+      local vid = vehicle_or_state_or_id.unit_number
+      return (mod.vehicles and mod.vehicles[vid]), vid
+    end
+    return nil, nil
   end
 
   
-  local function clear_segment_array(id)
-    local renderings = id and mod.path_renderings and mod.path_renderings[id]
-    if not renderings then return end
-    for k = #renderings, 1, -1 do
-      destroy_segment_pair(renderings[k])
-      table.remove(renderings, k)
-    end
-  end
-  common_path.clear_stale_segment_renderings = function(state)
-    local id = state and (state.id or (state.entity and state.entity.valid and state.entity.unit_number))
-    clear_segment_array(id)
-  end
-
-  local function dist_sq(p1, p2)
-    local dx = p1.x - p2.x
-    local dy = p1.y - p2.y
-    return dx * dx + dy * dy
-  end
-
-  common_path.render_path_segment = function(vehicle, from, to, is_patrol, options)
-
-    local id = vehicle.unit_number
-    mod.path_renderings[id] = mod.path_renderings[id] or {}
-
-    local is_patrol_line = is_patrol
-    if is_patrol_line == nil then
-      local v_st = mod.vehicles and mod.vehicles[id]
-      if v_st then
-        if v_st.in_patrol_approach then
-          is_patrol_line = false
-        elseif v_st.is_patrol then
-          is_patrol_line = true
-        elseif v_st.drive_mode == "convoy" and v_st.convoy_id and mod.active_convoys and mod.active_convoys[v_st.convoy_id] then
-          local cdata = mod.active_convoys[v_st.convoy_id]
-          if cdata.in_patrol_approach then
-            is_patrol_line = false
-          elseif cdata.is_patrol then
-            is_patrol_line = true
-          end
-        end
+  
+  
+  local function prune_dead_owners(tbl)
+    if not tbl then return false end
+    for oid in pairs(tbl) do
+      if not (mod.vehicles and mod.vehicles[oid]) then
+        tbl[oid] = nil
       end
     end
+    return next(tbl) ~= nil
+  end
 
-    
-    
-    local is_follow = false
-    local is_rescue = false
-    local is_short = false
-    local v_st = mod.vehicles and mod.vehicles[id]
-    if v_st then
-      if (v_st.follow ~= nil or v_st.drive_mode == "follow_player") then
-        is_follow = true
+  common_path.retain_path_point = function(pt, vehicle_id)
+    local node = get_owner_node(pt)
+    if not (node and vehicle_id) then return end
+    node.needed_by = node.needed_by or {}
+    node.needed_by[vehicle_id] = true
+  end
+
+  common_path.retain_patrol_point = function(pt, owners)
+    local node = get_owner_node(pt)
+    if not (node and owners) then return end
+    node.patrol_owners = node.patrol_owners or {}
+    if type(owners) == "table" then
+      for _, vid in ipairs(owners) do
+        if vid then node.patrol_owners[vid] = true end
       end
-      if v_st.is_rescue_routing then
-        is_rescue = true
+    else
+      node.patrol_owners[owners] = true
+    end
+  end
+
+  common_path.release_path_point = function(pt, vehicle_id, force_destroy, options)
+    local node = get_owner_node(pt)
+    if not node then return end
+    if vehicle_id then
+      if node.needed_by then
+        node.needed_by[vehicle_id] = nil
       end
-      if v_st.path_render_suppressed then
-        is_short = true
+      if options and options.release_patrol and node.patrol_owners then
+        node.patrol_owners[vehicle_id] = nil
       end
     end
 
-    if is_short then
+    local still_needed = prune_dead_owners(node.needed_by)
+    local still_patrol_owned = prune_dead_owners(node.patrol_owners)
+    local has_other_owners = still_needed or still_patrol_owned
+
+    if force_destroy and (vehicle_id == nil or not has_other_owners) then
+      if node.render_seg then
+        destroy_segment_pair(node.render_seg)
+        node.render_seg = nil
+      end
+      node.needed_by = nil
+      node.patrol_owners = nil
       return
     end
 
-    if (is_patrol_line or is_follow or is_rescue) and (from == vehicle or to == vehicle or (type(from) == "table" and from.valid) or (type(to) == "table" and to.valid)) then
-      return
-    end
-
-    local seg = draw_path_segment_pair(vehicle.surface, vehicle.force, from, to, is_patrol_line, options)
-    if seg then
-      table.insert(mod.path_renderings[id], seg)
-    end
-
-  end
-
-  
-  common_path.remove_path_segment_rendering = function(vehicle_or_state_or_id, index)
-
-    local id
-    local vehicle = nil
-    do
-      local t = type(vehicle_or_state_or_id)
-      if (t == "number") then
-        id = vehicle_or_state_or_id
-        local v_st = mod.vehicles and mod.vehicles[id]
-        vehicle = v_st and v_st.entity
-      elseif (t == "table") then
-        if vehicle_or_state_or_id.valid and vehicle_or_state_or_id.unit_number then
-          id = vehicle_or_state_or_id.unit_number
-          vehicle = vehicle_or_state_or_id
-        else
-          id = vehicle_or_state_or_id.id or (vehicle_or_state_or_id.entity and vehicle_or_state_or_id.entity.valid and vehicle_or_state_or_id.entity.unit_number)
-          vehicle = vehicle_or_state_or_id.entity
-        end
-      else
-        id = (vehicle_or_state_or_id.valid and vehicle_or_state_or_id.unit_number)
-        vehicle = vehicle_or_state_or_id
-      end
-    end
-
-    if not mod.path_renderings[id] then
-      return
-    end
-
-    index = index or 1
-
-    local segments = mod.path_renderings[id]
-    if segments[index] then
-      destroy_segment_pair(segments[index])
-      table.remove(segments, index)
-
-      
-      if index == 1 and vehicle and vehicle.valid then
-        local next_seg = segments[1]
-        if next_seg and not next_seg.is_patrol and common_path.master_set_segment_from then
-          common_path.master_set_segment_from(next_seg, vehicle)
-        end
-      end
-    end
-
-  end
-
-  
-  
-  
-  
-  
-  
-  common_path.sync_lead_segment = function(state)
-    if not state then return end
-    local vehicle = state.entity
-    if not (vehicle and vehicle.valid) then return end
-    local id = vehicle.unit_number
-    mod.path_renderings = mod.path_renderings or {}
-    local renderings = mod.path_renderings[id]
-
-    
-    if state.is_patrol and not state.in_patrol_approach then return end
-    if state.follow ~= nil or state.drive_mode == "follow_player" then return end
-    if state.is_rescue_routing then return end
-    if state.path_render_suppressed then return end
-
-    local cur_target = state.path and state.path[1]
-    if not cur_target then return end
-    local cur_pos = cur_target.position or cur_target
-    if not (cur_pos and cur_pos.x) then return end
-
-    local is_p = state.is_patrol and not state.in_patrol_approach
-
-    
-    if not renderings or #renderings == 0 then
-      local is_wpt = cur_target.is_loop_waypoint or cur_target.waypoint_idx ~= nil
-      local is_qwpt = (not is_p) and (cur_target.is_queue_waypoint == true)
-      common_path.render_path_segment(vehicle, vehicle, cur_pos, is_p, { is_loop_waypoint = is_wpt, is_queue_waypoint = is_qwpt })
-      return
-    end
-
-    local lead_seg = renderings[1]
-    if not lead_seg then return end
-
-    
-    if lead_seg.from ~= vehicle and not lead_seg.is_patrol and common_path.master_set_segment_from then
-      common_path.master_set_segment_from(lead_seg, vehicle)
-    end
-
-    
-    local t_pos = (lead_seg.to and lead_seg.to.position) or lead_seg.to
-    if t_pos and t_pos.x then
-      local dx = t_pos.x - cur_pos.x
-      local dy = t_pos.y - cur_pos.y
-      if (dx * dx + dy * dy) > 0.25 then
-        
-        local matched_idx = nil
-        for i = 2, #renderings do
-          local seg_t = renderings[i].to and (renderings[i].to.position or renderings[i].to)
-          if seg_t and seg_t.x then
-            local s_dx = seg_t.x - cur_pos.x
-            local s_dy = seg_t.y - cur_pos.y
-            if (s_dx * s_dx + s_dy * s_dy) <= 0.25 then
-              matched_idx = i
-              break
-            end
-          end
-        end
-
-        if matched_idx then
-          for k = 1, matched_idx - 1 do
-            destroy_segment_pair(renderings[1])
-            table.remove(renderings, 1)
-          end
-          if renderings[1] and common_path.master_set_segment_from then
-            common_path.master_set_segment_from(renderings[1], vehicle)
-          end
-        else
-          
-          clear_segment_array(id)
-          state.path_index = 2
-          common_path.render_path(state)
-        end
+    local patrol_can_clear = (not node.is_persistent) or (options and options.release_patrol and node.patrol_owners ~= nil)
+    if not has_other_owners and patrol_can_clear then
+      if node.render_seg then
+        destroy_segment_pair(node.render_seg)
+        node.render_seg = nil
       end
     end
   end
 
-  
-  common_path.remove_target_rendering = function(vehicle_or_state_or_id)
-
-    local id
-    do
-      local t = type(vehicle_or_state_or_id)
-      if (t == "number") then
-        id = vehicle_or_state_or_id
-      elseif (t == "table") then
-        id = vehicle_or_state_or_id.id
-      else
-        id = (vehicle_or_state_or_id.valid and vehicle_or_state_or_id.unit_number)
-      end
-    end
-
-    local renderings = mod.path_renderings[id]
-    if not renderings then
-      return
-    end
-
-    local pointer = renderings.pointer
-    if pointer then
-      destroy_segment_pair(pointer)
-      renderings.pointer = nil
-end
-
-  end
-
-  
-  common_path.render_target = function(state)
-
-    local vehicle = state.entity
-
-    if not (vehicle and vehicle.valid) then
-      local reason = vehicle and "not a valid vehicle" or "no vehicle"
-      return
-    end
-
-    local id = vehicle.unit_number
-
-    mod.path_renderings = mod.path_renderings or {}
-    local renderings = mod.path_renderings[id]
-
-    common_path.remove_target_rendering(id)
-
-    
-    local is_follow = (state.follow ~= nil or state.follow_vehicle_id ~= nil or state.drive_mode == "follow_player" or state.drive_mode == "follow_vehicle")
-    if is_follow then
-      return
-    end
-
-    if state.goal then
-      if not renderings then
-        mod.path_renderings[id] = {}
-        renderings = mod.path_renderings[id]
-      end
-
-      if not (renderings.pointer) then
-        local is_patrol = state.is_patrol or (state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id] and mod.active_convoys[state.convoy_id].is_patrol)
-        local pointer_color = is_patrol and {r = 0.75, g = 0.25, b = 0.95, a = 0.45} or {r = 0.10, g = 0.55, b = 0.15, a = 0.35}
-
-        local render_data = {
-          color = pointer_color,
-          radius = 0.3,
-          filled = true,
-          target = state.goal,
-          surface = vehicle.surface,
-          forces = { vehicle.force },
-          draw_on_ground = true,
-          time_to_live = (is_patrol and 0 or PATH_RENDER_TTL),
-        }
-
-        renderings.pointer = { game = rendering.draw_circle(render_data), }
-
-        render_data.render_mode = "chart"
-        renderings.pointer.chart = rendering.draw_circle(render_data)
-      end
-end
-
-  end
-
-  
-  common_path.render_path_slice = function(vehicle, path_table, start_idx, end_idx, is_patrol)
-    if not (vehicle and vehicle.valid and path_table and #path_table >= 2) then return end
-    start_idx = math.max(2, start_idx or 2)
-    end_idx = math.min(#path_table, end_idx or #path_table)
-    for i = start_idx, end_idx do
-      if not (path_table[i] and path_table[i].is_trunk) then
-        local p1 = path_table[i - 1].position or path_table[i - 1]
-        local p2 = path_table[i].position or path_table[i]
-        if p1 and p2 then
-          local seg_patrol = (path_table[i] and path_table[i].is_patrol ~= nil) and path_table[i].is_patrol or is_patrol
-          local is_wpt = path_table[i] and (path_table[i].is_loop_waypoint or path_table[i].waypoint_idx ~= nil)
-          local is_qwpt = (not seg_patrol) and (path_table[i] and path_table[i].is_queue_waypoint == true)
-          common_path.render_path_segment(vehicle, p1, p2, seg_patrol, { is_loop_waypoint = is_wpt, is_queue_waypoint = is_qwpt })
-        end
-      end
+  common_path.release_path_points = function(path_list, vehicle_id, force_destroy, options)
+    if not path_list then return end
+    for i = 1, #path_list do
+      common_path.release_path_point(path_list[i], vehicle_id, force_destroy, options)
     end
   end
 
-  
   
   
   
@@ -413,7 +191,6 @@ end
 
     local min_dist = get_path_render_min_distance(vehicle)
     local total_len = get_path_total_length(state)
-
     local suppressed = (total_len < min_dist)
     state.path_render_suppressed = suppressed
     return suppressed
@@ -421,360 +198,328 @@ end
   common_path.should_suppress_path_rendering = should_suppress_path_rendering
 
   
-  common_path.render_path = function(state)
-
-    if should_suppress_path_rendering(state) then
-      if state.path then
-        state.path_index = #state.path + 1
-      end
-      return
-    end
-
-    local vehicle = state.entity
-
-    local id = vehicle.unit_number
-    mod.path_renderings = mod.path_renderings or {}
-    mod.path_renderings[id] = mod.path_renderings[id] or {}
-
-    local is_p = state.is_patrol
-    if state.in_patrol_approach then
+  
+  
+  
+  local function resolve_segment_flags(state, pt, node)
+    local is_p
+    if node.is_patrol ~= nil then
+      is_p = node.is_patrol
+    elseif pt.is_patrol ~= nil then
+      is_p = pt.is_patrol
+    elseif state.in_patrol_approach or pt.is_patrol_approach then
       is_p = false
+    else
+      is_p = (state.is_patrol == true)
     end
+    local is_wpt = (pt.is_loop_waypoint or pt.waypoint_idx ~= nil or node.is_loop_waypoint or node.waypoint_idx ~= nil) and true or false
+    local is_qwpt = (not is_p) and ((pt.is_queue_waypoint == true) or (node.is_queue_waypoint == true))
+    return is_p, is_wpt, is_qwpt
+  end
 
-    
-    if #mod.path_renderings[id] == 0 and state.path and #state.path >= 1 then
-      local first_pos = state.path[1].position or state.path[1]
-      if first_pos then
-        local is_wpt = state.path[1].is_loop_waypoint or state.path[1].waypoint_idx ~= nil
-        local is_qwpt = (not is_p) and (state.path[1].is_queue_waypoint == true)
-        common_path.render_path_segment(vehicle, vehicle, first_pos, is_p, { is_loop_waypoint = is_wpt, is_queue_waypoint = is_qwpt })
+  common_path.sync_path_renderings = function(state)
+    if not state then return end
+    local vehicle = state.entity
+    if not (vehicle and vehicle.valid) then return end
+    local vid = state.id or vehicle.unit_number
+    local path = state.path
+    if not (path and #path > 0) then return end
+
+    local suppressed_short = should_suppress_path_rendering(state)
+    local is_follow = (state.follow ~= nil or state.follow_vehicle_id ~= nil or state.drive_mode == "follow_player" or state.drive_mode == "follow_vehicle")
+    local is_rescue = (state.is_rescue_routing == true)
+    local in_patrol_loop = (state.is_patrol == true) and (not state.in_patrol_approach)
+    local suppress_body_line = suppressed_short or is_follow or is_rescue or in_patrol_loop
+
+    for i = 1, #path do
+      local pt = path[i]
+      common_path.retain_path_point(pt, vid)
+
+      local node = get_owner_node(pt)
+      if node then
+        local is_p, is_wpt, is_qwpt = resolve_segment_flags(state, pt, node)
+
+        if i == 1 then
+          if not node.is_trunk and not node.is_persistent then
+            if suppress_body_line then
+              if node.render_seg and node.render_seg.from == vehicle then
+                destroy_segment_pair(node.render_seg)
+                node.render_seg = nil
+              end
+            elseif is_segment_valid(node.render_seg) then
+              if node.render_seg.from ~= vehicle and common_path.master_set_segment_from then
+                common_path.master_set_segment_from(node.render_seg, vehicle)
+              end
+            else
+              local p_to = pt.position or pt
+              if p_to and p_to.x then
+                node.render_seg = common_path.master_draw_path_segment(
+                  vehicle.surface, vehicle.force, vehicle, p_to, is_p,
+                  { is_loop_waypoint = is_wpt, is_queue_waypoint = is_qwpt }
+                )
+              end
+            end
+          end
+        elseif not suppressed_short and not node.is_trunk and not node.is_persistent then
+          if not is_segment_valid(node.render_seg) then
+            local p1 = path[i - 1].position or path[i - 1]
+            local p2 = pt.position or pt
+            if p1 and p1.x and p2 and p2.x then
+              node.render_seg = common_path.master_draw_path_segment(
+                vehicle.surface, vehicle.force, p1, p2, is_p,
+                { is_loop_waypoint = is_wpt, is_queue_waypoint = is_qwpt }
+              )
+            end
+          end
+        end
       end
     end
+  end
 
-    local start_idx = state.path_index
-    if not is_p and state.drive_mode ~= "convoy" and start_idx and #mod.path_renderings[id] > 0 then
-      local rendered_limit = #mod.path_renderings[id] + 1
-      if start_idx > rendered_limit then
-        start_idx = math.max(2, rendered_limit)
-      end
+  common_path.render_path = common_path.sync_path_renderings
+  common_path.sync_lead_segment = common_path.sync_path_renderings
+
+  
+  
+  
+  common_path.remove_target_rendering = function(vehicle_or_state_or_id)
+    local state = resolve_vehicle_and_id(vehicle_or_state_or_id)
+    if state and state.target_render then
+      destroy_segment_pair(state.target_render)
+      state.target_render = nil
     end
+  end
 
-    if start_idx and state.path and start_idx <= #state.path then
-      common_path.render_path_slice(vehicle, state.path, start_idx, #state.path, is_p)
-      state.path_index = #state.path + 1
-    end
+  common_path.render_target = function(state)
+    if not state then return end
+    local vehicle = state.entity
+    if not (vehicle and vehicle.valid) then return end
 
+    common_path.remove_target_rendering(state)
+
+    local is_follow = (state.follow ~= nil or state.follow_vehicle_id ~= nil or state.drive_mode == "follow_player" or state.drive_mode == "follow_vehicle")
+    if is_follow or not state.goal then return end
+
+    local is_patrol = state.is_patrol or (state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id] and mod.active_convoys[state.convoy_id].is_patrol)
+    local pointer_color = is_patrol and {r = 0.75, g = 0.25, b = 0.95, a = 0.45} or {r = 0.10, g = 0.55, b = 0.15, a = 0.35}
+
+    local render_data = {
+      color = pointer_color,
+      radius = 0.3,
+      filled = true,
+      target = state.goal,
+      surface = vehicle.surface,
+      forces = { vehicle.force },
+      draw_on_ground = true,
+      time_to_live = (is_patrol and 0 or 7200),
+    }
+
+    local game_obj = rendering.draw_circle(render_data)
+    render_data.render_mode = "chart"
+    local chart_obj = rendering.draw_circle(render_data)
+    state.target_render = { game = game_obj, chart = chart_obj }
   end
 
   
+  
+  
   common_path.remove_path_rendering = function(state, options)
-
-    local id = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
-    local renderings = id and mod.path_renderings and mod.path_renderings[id]
-
+    if not state then return end
+    local vid = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
     local is_convoy = (state.drive_mode == "convoy")
     local convoy_data = is_convoy and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id]
     local is_patrol = (state.is_patrol == true) or (convoy_data and convoy_data.is_patrol == true)
     local force_all = options and options.force_all
 
-    if not is_patrol or force_all then
-      if id and common_path.master_destroy_network then
-        common_path.master_destroy_network("v_" .. tostring(id))
-        common_path.master_destroy_network("c_" .. tostring(id))
+    local release_patrol = (not is_patrol) or (force_all == true)
+
+    if release_patrol then
+      if vid and common_path.master_release_network then
+        common_path.master_release_network("v_" .. tostring(vid), vid)
+        common_path.master_release_network("c_" .. tostring(vid), vid)
       end
-      if state.convoy_id and common_path.master_destroy_network then
-        common_path.master_destroy_network("c_" .. tostring(state.convoy_id))
-        common_path.master_destroy_network("v_" .. tostring(state.convoy_id))
+      if state.convoy_id and common_path.master_release_network then
+        common_path.master_release_network("c_" .. tostring(state.convoy_id), vid)
+        common_path.master_release_network("v_" .. tostring(state.convoy_id), vid)
       end
       state.target_waypoint = nil
 
-      if state.patrol_leg_renderings then
-        for _, leg_segs in pairs(state.patrol_leg_renderings) do
-          for _, seg in ipairs(leg_segs) do
-            local s = seg.seg or seg
-            if common_path.master_destroy_path_segment then
-              common_path.master_destroy_path_segment(s)
-            end
-          end
+      if state.patrol_leg_nodes then
+        for _, leg_nodes in pairs(state.patrol_leg_nodes) do
+          common_path.release_path_points(leg_nodes, vid, false, { release_patrol = true })
         end
-        state.patrol_leg_renderings = nil
+        state.patrol_leg_nodes = nil
+      end
+      if convoy_data and convoy_data.patrol_leg_nodes and vid then
+        for _, leg_nodes in pairs(convoy_data.patrol_leg_nodes) do
+          common_path.release_path_points(leg_nodes, vid, false, { release_patrol = true })
+        end
       end
 
-      local loop_wpts = state.loop_waypoints or state.patrol_spots
-      if loop_wpts and common_path.cleanup_wait_waypoints then
-        common_path.cleanup_wait_waypoints(loop_wpts)
+      if common_path.cleanup_wait_waypoints then
+        common_path.cleanup_wait_waypoints(state, vid)
       end
     end
 
-    if renderings then
-
-      common_path.remove_target_rendering(id)
-
-      for segment = #renderings, 1, -1 do
-        common_path.remove_path_segment_rendering(state, segment)
-      end
-
-      for k, seg in pairs(renderings) do
-        if type(seg) == "table" and (seg.game or seg.chart or seg.game_dot or seg.chart_dot) then
-          destroy_segment_pair(seg)
-        end
-      end
-
-      mod.path_renderings[id] = nil
+    common_path.remove_target_rendering(state)
+    if state.path then
+      common_path.release_path_points(state.path, vid, false, { release_patrol = release_patrol })
     end
     state.path_render_suppressed = nil
-
   end
 
   
-  common_path.remove_waypoint_rendering = function(state)
-    if not state then return end
-
-    local is_convoy = (state.drive_mode == "convoy")
-    local convoy_data = is_convoy and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id]
-    local is_patrol = state.is_patrol or (convoy_data and convoy_data.is_patrol)
-    local next_pt = state.path and state.path[1]
-
-    
-    local cdata = convoy_data or (next_pt and next_pt.convoy_id and mod.active_convoys and mod.active_convoys[next_pt.convoy_id])
-    if cdata and not is_patrol and cdata.trunk_segments and cdata.trunk_segments[1] then
-      local entry1 = cdata.trunk_segments[1]
-      if entry1.expected_vehicles and entry1.seg then
-        local vid = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
-        if vid and entry1.expected_vehicles[vid] then
-          local p2 = cdata.master_path and cdata.master_path[2] and (cdata.master_path[2].position or cdata.master_path[2])
-          local pos = next_pt and (next_pt.position or next_pt)
-          local at_or_past_p2 = (next_pt and next_pt.trunk_seg_idx and next_pt.trunk_seg_idx >= 1)
-                             or (state.path and state.path[2] and state.path[2].trunk_seg_idx and state.path[2].trunk_seg_idx >= 2)
-                             or (pos and p2 and ((pos.x - p2.x)^2 + (pos.y - p2.y)^2 < 4.0))
-          if at_or_past_p2 and common_path.decrement_trunk_segment then
-            common_path.decrement_trunk_segment(cdata, 1, vid)
-          end
-        end
-      end
-    end
-
-    if next_pt and next_pt.is_trunk then
-      local cdata = (next_pt.convoy_id and mod.active_convoys and mod.active_convoys[next_pt.convoy_id]) or convoy_data
-      local seg_entry = (cdata and cdata.trunk_segments and next_pt.trunk_seg_idx and cdata.trunk_segments[next_pt.trunk_seg_idx])
-      local is_pt_patrol = next_pt.is_patrol or (seg_entry and seg_entry.is_patrol)
-      if is_pt_patrol then
-        return
-      end
-      local vid = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
-      if cdata and next_pt.trunk_seg_idx and common_path.decrement_trunk_segment then
-        common_path.decrement_trunk_segment(cdata, next_pt.trunk_seg_idx, vid)
-      elseif cdata and common_path.remove_convoy_trunk_segment then
-        common_path.remove_convoy_trunk_segment(cdata)
-      end
-    else
-      local in_approach = state.in_patrol_approach or (convoy_data and convoy_data.in_patrol_approach)
-      if is_patrol and not in_approach then
-        return
-      end
-      common_path.remove_path_segment_rendering(state)
-    end
-  end
-
+  
   
   common_path.render_convoy_trunk = function(convoy_data, trunk, surface, force)
     if not (convoy_data and trunk and #trunk >= 2 and surface and force) then return end
 
     common_path.clear_convoy_trunk(convoy_data, true)
-    convoy_data.master_renderings = {}
-    convoy_data.trunk_segments = {}
 
     local is_p = convoy_data.is_patrol and not convoy_data.in_patrol_approach
     for i = 2, #trunk do
+      local node = trunk[i]
       local p1 = trunk[i - 1].position or trunk[i - 1]
-      local p2 = trunk[i].position or trunk[i]
+      local p2 = node.position or node
       if p1 and p2 then
-        local is_wpt = trunk[i] and (trunk[i].is_loop_waypoint or trunk[i].target_idx ~= nil or trunk[i].waypoint_id ~= nil)
-        local seg_is_p = (trunk[i] and trunk[i].is_patrol ~= nil) and trunk[i].is_patrol
-                      or is_p
-        local seg = draw_path_segment_pair(surface, force, p1, p2, seg_is_p, { is_loop_waypoint = is_wpt })
-        convoy_data.trunk_segments[i - 1] = {
-          seg = seg,
-          is_patrol = seg_is_p,
-          expected_vehicles = {}
-        }
-        if seg then
-          table.insert(convoy_data.master_renderings, seg)
+        local is_wpt = (node.is_loop_waypoint or node.target_idx ~= nil or node.waypoint_id ~= nil) and true or false
+        local seg_is_p = (node.is_patrol ~= nil) and node.is_patrol or is_p
+        node.is_trunk = true
+        node.is_persistent = (seg_is_p == true)
+        node.needed_by = node.needed_by or {}
+        if seg_is_p and convoy_data.vehicles then
+          common_path.retain_patrol_point(node, convoy_data.vehicles)
         end
+        node.render_seg = common_path.master_draw_path_segment(
+          surface, force, p1, p2, seg_is_p,
+          { is_loop_waypoint = is_wpt }
+        )
       end
     end
   end
 
-  
-  common_path.append_convoy_trunk_segment = function(convoy_data, from, to, surface, force, options)
-    if not (convoy_data and from and to and surface and force) then return end
-    convoy_data.master_renderings = convoy_data.master_renderings or {}
-    convoy_data.trunk_segments = convoy_data.trunk_segments or {}
-
-    local is_wpt = (options and options.is_loop_waypoint) or (to and (to.is_loop_waypoint or to.target_idx ~= nil or to.waypoint_idx ~= nil))
+  common_path.append_convoy_trunk_point = function(convoy_data, from, node, surface, force, options)
+    if not (convoy_data and from and node and surface and force) then return end
+    local is_p = (options and options.is_patrol ~= nil) and options.is_patrol or (convoy_data.is_patrol == true)
+    local is_wpt = (options and options.is_loop_waypoint) or (node.is_loop_waypoint or node.target_idx ~= nil or node.waypoint_idx ~= nil)
     local opts = { is_loop_waypoint = is_wpt }
     if options then
       for k, v in pairs(options) do
         opts[k] = v
       end
     end
-    local seg = draw_path_segment_pair(surface, force, from, to, convoy_data.is_patrol, opts)
-    local seg_idx = #convoy_data.trunk_segments + 1
-    convoy_data.trunk_segments[seg_idx] = {
-      seg = seg,
-      is_patrol = convoy_data.is_patrol,
-      expected_vehicles = {}
-    }
-    if seg then
-      table.insert(convoy_data.master_renderings, seg)
+    node.is_trunk = true
+    node.is_persistent = (is_p == true)
+    node.needed_by = node.needed_by or {}
+    if is_p and convoy_data.vehicles then
+      common_path.retain_patrol_point(node, convoy_data.vehicles)
     end
-    return seg_idx
+    node.render_seg = common_path.master_draw_path_segment(surface, force, from, node, is_p, opts)
   end
 
-  
-  local function destroy_trunk_entry(convoy_data, entry)
-    if not (convoy_data and entry and entry.seg) then return end
-    local seg = entry.seg
-    entry.seg = nil
-    destroy_segment_pair(seg)
-    if convoy_data.master_renderings then
-      for i = #convoy_data.master_renderings, 1, -1 do
-        if convoy_data.master_renderings[i] == seg then
-          table.remove(convoy_data.master_renderings, i)
-          break
+  common_path.render_patrol_leg_points = function(owner, leg_idx, points, surface, force, options)
+    if not (owner and leg_idx and points and surface and force) then return end
+    options = options or {}
+    local owner_vid = options.owner_vid
+    local leg_owners = options.owners or owner_vid
+
+    owner.patrol_leg_nodes = owner.patrol_leg_nodes or {}
+    if owner.patrol_leg_nodes[leg_idx] then
+      common_path.release_path_points(owner.patrol_leg_nodes[leg_idx], nil, true)
+    end
+    owner.patrol_leg_nodes[leg_idx] = {}
+
+    local start_k = options.start_k or 2
+    for k = start_k, #points do
+      local leg_pt = points[k]
+      local p1 = (k == 1) and options.prev_anchor or (points[k - 1] and (points[k - 1].position or points[k - 1]))
+      local p2 = leg_pt and (leg_pt.position or leg_pt)
+      if p1 and p2 and leg_pt then
+        local is_last = (k == #points)
+        local opt = {
+          is_loop_waypoint = is_last,
+          is_patrol = true,
+        }
+        if options.is_closing and is_last then
+          opt.skip_dot = true
+        end
+        if options.is_trunk then
+          common_path.append_convoy_trunk_point(owner, p1, leg_pt, surface, force, opt)
+        else
+          leg_pt.is_persistent = true
+          leg_pt.is_patrol = true
+          leg_pt.render_seg = common_path.master_draw_path_segment(surface, force, p1, p2, true, opt)
+        end
+        if leg_owners then
+          common_path.retain_patrol_point(leg_pt, leg_owners)
+        end
+        if leg_pt.render_seg then
+          table.insert(owner.patrol_leg_nodes[leg_idx], leg_pt)
         end
       end
     end
-  end
 
-  
-  common_path.clear_vehicle_trunk_before = function(convoy_data, vehicle_id, limit_seg_idx)
-    if not (convoy_data and convoy_data.trunk_segments and vehicle_id and limit_seg_idx) then return end
-    if convoy_data.is_patrol then return end
-    local max_idx = math.min(#convoy_data.trunk_segments, limit_seg_idx - 1)
-    if max_idx < 1 then return end
-
-    for prev_idx = 1, max_idx do
-      local prev_entry = convoy_data.trunk_segments[prev_idx]
-      if prev_entry and not prev_entry.is_patrol and prev_entry.expected_vehicles and prev_entry.expected_vehicles[vehicle_id] then
-        prev_entry.expected_vehicles[vehicle_id] = nil
-        if next(prev_entry.expected_vehicles) == nil and prev_entry.seg then
-          destroy_trunk_entry(convoy_data, prev_entry)
-        end
+    if options.network_id and options.waypoints and #options.waypoints > 0 and common_path.master_clear_node_edge_render then
+      local prev_idx = (leg_idx == 1) and #options.waypoints or (leg_idx - 1)
+      local prev_wpt = options.waypoints[prev_idx]
+      if prev_wpt and prev_wpt.id then
+        common_path.master_clear_node_edge_render(options.network_id, prev_wpt.id)
       end
     end
   end
 
-  
-  common_path.decrement_trunk_segment = function(convoy_data, seg_idx, vehicle_id)
-    if not (convoy_data and convoy_data.trunk_segments and seg_idx) then return end
-    local entry = convoy_data.trunk_segments[seg_idx]
-    if not entry or entry.is_patrol then
-      return
+  common_path.release_convoy_vehicle_points = function(convoy_data, vehicle_id, options)
+    if not (convoy_data and vehicle_id) then return end
+    if convoy_data.master_path then
+      common_path.release_path_points(convoy_data.master_path, vehicle_id, false, options)
     end
-
-    
-    if seg_idx >= 2 and vehicle_id then
-      common_path.clear_vehicle_trunk_before(convoy_data, vehicle_id, seg_idx)
-    end
-
-    if entry.expected_vehicles then
-      if vehicle_id then
-        entry.expected_vehicles[vehicle_id] = nil
-      end
-      if next(entry.expected_vehicles) ~= nil then
-        return
+    if convoy_data.patrol_leg_nodes then
+      for _, leg_nodes in pairs(convoy_data.patrol_leg_nodes) do
+        common_path.release_path_points(leg_nodes, vehicle_id, false, options)
       end
     end
-
-    destroy_trunk_entry(convoy_data, entry)
-  end
-
-  
-  common_path.unregister_vehicle_from_convoy_trunk = function(convoy_data, vehicle_id)
-    if not (convoy_data and convoy_data.trunk_segments and vehicle_id) then return end
-    for _, entry in pairs(convoy_data.trunk_segments) do
-      if entry.expected_vehicles and entry.expected_vehicles[vehicle_id] then
-        entry.expected_vehicles[vehicle_id] = nil
-        if (not convoy_data.is_patrol) and (not entry.is_patrol) and (next(entry.expected_vehicles) == nil) then
-          destroy_trunk_entry(convoy_data, entry)
-        end
-      end
+    local vst = mod.vehicles and mod.vehicles[vehicle_id]
+    if vst and vst.path then
+      common_path.release_path_points(vst.path, vehicle_id, false, options)
     end
   end
 
-  
-  common_path.remove_convoy_trunk_segment = function(convoy_data)
-    if not convoy_data or convoy_data.is_patrol then return end
-    if convoy_data.trunk_segments and #convoy_data.trunk_segments > 0 then
-      for _, entry in ipairs(convoy_data.trunk_segments) do
-        if entry.seg and not entry.is_patrol then
-          local seg = entry.seg
-          entry.seg = nil
-          entry.ref_count = 0
-          destroy_segment_pair(seg)
-          break
-        end
-      end
-    end
-    if convoy_data.master_renderings and #convoy_data.master_renderings > 0 then
-      if convoy_data.is_patrol then
-        local first_seg = convoy_data.master_renderings[1]
-        if first_seg and first_seg.is_patrol then
-          return
-        end
-      end
-      local seg = table.remove(convoy_data.master_renderings, 1)
-      if seg then
-        destroy_segment_pair(seg)
-      end
-    end
-  end
-
-  
-  common_path.clear_trunk_segments_beyond = function(convoy_data, throat_out)
-    if not (convoy_data and throat_out) then return end
-
+  common_path.clear_trunk_points_beyond = function(convoy_data, throat_out)
+    if not (convoy_data and convoy_data.master_path and throat_out) then return end
+    local master = convoy_data.master_path
     local cut_idx = nil
-    if convoy_data.master_renderings and #convoy_data.master_renderings > 0 then
-      for idx, seg in ipairs(convoy_data.master_renderings) do
-        local s_from = seg.from and (seg.from.position or (seg.from.x and seg.from))
-        if s_from then
-          local dx = s_from.x - throat_out.x
-          local dy = s_from.y - throat_out.y
-          if (dx * dx + dy * dy) < 0.25 then
-            cut_idx = idx
-            break
-          end
-        end
-      end
-      if cut_idx then
-        for i = #convoy_data.master_renderings, cut_idx, -1 do
-          local seg = table.remove(convoy_data.master_renderings, i)
-          if seg then
-            destroy_segment_pair(seg)
-          end
+    for i = 1, #master do
+      local pos = master[i] and (master[i].position or master[i])
+      if pos then
+        local dx = pos.x - throat_out.x
+        local dy = pos.y - throat_out.y
+        if (dx * dx + dy * dy) < 0.25 then
+          cut_idx = i + 1
+          break
         end
       end
     end
-
-    if cut_idx and convoy_data.trunk_segments then
-      for i = #convoy_data.trunk_segments, cut_idx, -1 do
-        local entry = table.remove(convoy_data.trunk_segments, i)
-        if entry and entry.seg then
-          destroy_segment_pair(entry.seg)
-          entry.seg = nil
-        end
+    if cut_idx and cut_idx <= #master then
+      for i = cut_idx, #master do
+        common_path.release_path_point(master[i], nil, false)
       end
     end
   end
 
-  
   common_path.clear_convoy_trunk = function(convoy_data, keep_patrol_targets)
     if not convoy_data then return end
     local cid = convoy_data.id or convoy_data.convoy_id
     local is_patrol = (convoy_data.is_patrol == true)
-    if not is_patrol and not keep_patrol_targets then
+    local has_live_vehicles = false
+    if not keep_patrol_targets and convoy_data.vehicles then
+      for _, vid in ipairs(convoy_data.vehicles) do
+        if mod.vehicles and mod.vehicles[vid] then
+          has_live_vehicles = true
+          break
+        end
+      end
+    end
+    if not is_patrol and not keep_patrol_targets and not has_live_vehicles then
       if cid and common_path.master_destroy_network then
         common_path.master_destroy_network("c_" .. tostring(cid))
         common_path.master_destroy_network("v_" .. tostring(cid))
@@ -783,43 +528,70 @@ end
         common_path.cleanup_wait_waypoints(convoy_data.patrol_targets)
       end
     end
-    if (not is_patrol or not keep_patrol_targets) and convoy_data.patrol_leg_renderings then
-      for _, leg_segs in pairs(convoy_data.patrol_leg_renderings) do
-        for _, entry in ipairs(leg_segs) do
-          local seg = entry.seg or entry
-          if common_path.master_destroy_path_segment then
-            common_path.master_destroy_path_segment(seg)
-          end
+    if (keep_patrol_targets or not has_live_vehicles) then
+      if (not is_patrol or not keep_patrol_targets) and convoy_data.patrol_leg_nodes then
+        for _, leg_nodes in pairs(convoy_data.patrol_leg_nodes) do
+          common_path.release_path_points(leg_nodes, nil, true)
         end
+        convoy_data.patrol_leg_nodes = nil
       end
-      convoy_data.patrol_leg_renderings = nil
-    end
-    if convoy_data.trunk_segments then
-      for _, entry in pairs(convoy_data.trunk_segments) do
-        if entry.seg then
-          destroy_segment_pair(entry.seg)
-          entry.seg = nil
-        end
+      if convoy_data.master_path then
+        common_path.release_path_points(convoy_data.master_path, nil, keep_patrol_targets == true)
       end
-      convoy_data.trunk_segments = nil
+      convoy_data.patrol_closed = nil
     end
-    if convoy_data.master_renderings then
-      for _, seg in ipairs(convoy_data.master_renderings) do
-        destroy_segment_pair(seg)
-      end
-      convoy_data.master_renderings = nil
-    end
-    convoy_data.patrol_closed = nil
   end
 
+  common_path.replace_vehicle_path = function(state, new_path)
+    if not state then return end
+    local vid = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
+    local old_path = state.path
+    local keep = {}
+    if new_path then
+      for i = 1, #new_path do
+        local n = get_owner_node(new_path[i])
+        if n then keep[n] = true end
+      end
+    end
+    if old_path and vid then
+      for i = 1, #old_path do
+        local n = get_owner_node(old_path[i])
+        if n and not keep[n] then
+          common_path.release_path_point(old_path[i], vid)
+        end
+      end
+    end
+    state.path = new_path
+    if new_path and #new_path > 0 then
+      common_path.sync_path_renderings(state)
+    end
+  end
+
+  common_path.sync_convoy_vehicle_master_points = function(convoy_data, vehicle_id, assigned_path)
+    if not (convoy_data and convoy_data.master_path and vehicle_id) then return end
+    local keep = {}
+    if assigned_path then
+      for i = 1, #assigned_path do
+        local n = get_owner_node(assigned_path[i])
+        if n then keep[n] = true end
+      end
+    end
+    for i = 1, #convoy_data.master_path do
+      local m_pt = convoy_data.master_path[i]
+      if m_pt and not keep[m_pt] then
+        common_path.release_path_point(m_pt, vehicle_id, false)
+      end
+    end
+  end
+
+  
+  
   
   common_path.clear_patrol_approach_renderings = function(target)
     if not target then return end
 
-    
     local cdata = (target.convoy_id and mod.active_convoys and mod.active_convoys[target.convoy_id])
-               or (target.trunk_segments and target)
-               or (target.master_renderings and target)
+               or (target.master_path and target)
     if cdata then
       cdata.in_patrol_approach = nil
       if cdata.vehicles then
@@ -830,51 +602,266 @@ end
           end
         end
       end
-      if cdata.trunk_segments then
-        for _, entry in pairs(cdata.trunk_segments) do
-          if entry and not entry.is_patrol then
-            if entry.seg then
-              local s = entry.seg
-              entry.seg = nil
-              destroy_segment_pair(s)
-              if cdata.master_renderings then
-                for i = #cdata.master_renderings, 1, -1 do
-                  if cdata.master_renderings[i] == s then
-                    table.remove(cdata.master_renderings, i)
-                    break
-                  end
-                end
-              end
-            end
-            entry.expected_vehicles = {}
-          end
-        end
-      end
-      if cdata.master_renderings then
-        for i = #cdata.master_renderings, 1, -1 do
-          local seg = cdata.master_renderings[i]
-          if seg and not seg.is_patrol then
-            destroy_segment_pair(seg)
-            table.remove(cdata.master_renderings, i)
+      if cdata.master_path then
+        for _, pt in ipairs(cdata.master_path) do
+          local node = get_owner_node(pt)
+          if node and not node.is_persistent and not node.is_patrol then
+            common_path.release_path_point(node, nil, true)
           end
         end
       end
     end
 
-    
     local state = (target.entity or target.drive_mode or target.loop_waypoints or target.patrol_spots) and target
     if state then
       state.in_patrol_approach = nil
-      local id = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
-      local renderings = id and mod.path_renderings and mod.path_renderings[id]
-      if renderings then
-        for i = #renderings, 1, -1 do
-          local seg = renderings[i]
-          if seg and not seg.is_patrol then
-            destroy_segment_pair(seg)
-            table.remove(renderings, i)
+      local vid = state.id or (state.entity and state.entity.valid and state.entity.unit_number)
+      if state.path then
+        for _, pt in ipairs(state.path) do
+          local node = get_owner_node(pt)
+          if node and not node.is_persistent and not node.is_patrol then
+            common_path.release_path_point(node, vid, true)
           end
         end
+      end
+    end
+  end
+
+  
+  local function destroy_legacy_render_entry(entry)
+    if not entry then return end
+    if type(entry) ~= "table" then
+      destroy_segment_pair(entry)
+      return
+    end
+    if entry.game or entry.chart or entry.game_dot or entry.chart_dot then
+      destroy_segment_pair(entry)
+      return
+    end
+    if entry.pointer then
+      destroy_segment_pair(entry.pointer)
+      entry.pointer = nil
+    end
+    for k, sub in pairs(entry) do
+      if type(sub) == "table" or type(sub) == "userdata" then
+        destroy_legacy_render_entry(sub)
+      end
+      entry[k] = nil
+    end
+  end
+
+  local function is_match_coord(a, b)
+    if not (a and b and a.x and a.y and b.x and b.y) then return false end
+    local dx = a.x - b.x
+    local dy = a.y - b.y
+    return (dx * dx + dy * dy) < 0.0625
+  end
+
+  local function find_master_node(master_path, pt)
+    if pt.trunk_seg_idx and master_path[pt.trunk_seg_idx] then
+      local cand = master_path[pt.trunk_seg_idx]
+      if is_match_coord(cand, pt) then return cand end
+    end
+    for _, cand in ipairs(master_path) do
+      if is_match_coord(cand, pt) then return cand end
+    end
+    return nil
+  end
+
+  
+  common_path.migrate_legacy_path_renderings = function()
+    if not mod then return end
+
+    if mod.path_renderings then
+      for _, entry in pairs(mod.path_renderings) do
+        destroy_legacy_render_entry(entry)
+      end
+      mod.path_renderings = nil
+    end
+
+    if mod.vehicles then
+      for vid, v_st in pairs(mod.vehicles) do
+        if type(v_st) == "table" then
+          if v_st.patrol_leg_renderings then
+            destroy_legacy_render_entry(v_st.patrol_leg_renderings)
+            v_st.patrol_leg_renderings = nil
+          end
+          v_st.path_index = nil
+          if not (v_st.entity and v_st.entity.valid) and v_st.path then
+            common_path.release_path_points(v_st.path, vid, false, { release_patrol = true })
+          end
+        end
+      end
+    end
+
+    if mod.active_convoys then
+      local dead_convoys = {}
+      for cid, cdata in pairs(mod.active_convoys) do
+        if type(cdata) == "table" then
+          if cdata.trunk_segments then
+            destroy_legacy_render_entry(cdata.trunk_segments)
+            cdata.trunk_segments = nil
+          end
+          if cdata.master_renderings then
+            destroy_legacy_render_entry(cdata.master_renderings)
+            cdata.master_renderings = nil
+          end
+          if cdata.patrol_leg_renderings then
+            destroy_legacy_render_entry(cdata.patrol_leg_renderings)
+            cdata.patrol_leg_renderings = nil
+          end
+
+          local alive_ids = {}
+          if cdata.vehicles then
+            for _, vid in ipairs(cdata.vehicles) do
+              local v_st = mod.vehicles and mod.vehicles[vid]
+              if v_st and v_st.entity and v_st.entity.valid then
+                table.insert(alive_ids, vid)
+              end
+            end
+          end
+          cdata.vehicles = alive_ids
+
+          if #alive_ids == 0 then
+            common_path.clear_convoy_trunk(cdata)
+            table.insert(dead_convoys, cid)
+          end
+        end
+      end
+      for _, cid in ipairs(dead_convoys) do
+        mod.active_convoys[cid] = nil
+      end
+    end
+
+    if mod.waypoint_networks then
+      local orphan_nets = {}
+      for net_id, net in pairs(mod.waypoint_networks) do
+        if type(net) == "table" and (not net.owners or next(net.owners) == nil) then
+          local prefix, raw_num = string.match(tostring(net_id), "^([vc])_(%d+)$")
+          if prefix == "v" then
+            local vid = tonumber(raw_num)
+            local v_st = vid and mod.vehicles and mod.vehicles[vid]
+            if v_st and v_st.entity and v_st.entity.valid and (v_st.loop_waypoints or v_st.patrol_spots or (v_st.waypoints and #v_st.waypoints > 0) or (v_st.path and #v_st.path > 0)) then
+              if common_path.master_retain_network then
+                common_path.master_retain_network(net_id, vid)
+              end
+            end
+          elseif prefix == "c" then
+            local cid = tonumber(raw_num)
+            local cdata = cid and mod.active_convoys and mod.active_convoys[cid]
+            if cdata and cdata.vehicles and #cdata.vehicles > 0 then
+              if common_path.master_retain_network then
+                common_path.master_retain_network(net_id, cdata.vehicles)
+              end
+            end
+          elseif mod.vehicles then
+            for vid, v_st in pairs(mod.vehicles) do
+              if type(v_st) == "table" and v_st.entity and v_st.entity.valid then
+                local matched = false
+                for _, list in ipairs({ v_st.waypoints, v_st.loop_waypoints, v_st.patrol_spots }) do
+                  if list then
+                    for _, item in ipairs(list) do
+                      if type(item) == "table" and item.network_id == net_id then
+                        matched = true
+                        break
+                      end
+                    end
+                  end
+                  if matched then break end
+                end
+                if matched and common_path.master_retain_network then
+                  common_path.master_retain_network(net_id, vid)
+                end
+              end
+            end
+          end
+
+          if not net.owners or next(net.owners) == nil then
+            table.insert(orphan_nets, net_id)
+          end
+        end
+      end
+      if common_path.master_release_network then
+        for _, net_id in ipairs(orphan_nets) do
+          common_path.master_release_network(net_id, nil, true)
+        end
+      end
+    end
+
+    if mod.active_convoys then
+      for _, cdata in pairs(mod.active_convoys) do
+        if type(cdata) == "table" and cdata.master_path and #cdata.master_path > 0 then
+          local surface = cdata.surface
+          if not (surface and surface.valid) and cdata.vehicles and cdata.vehicles[1] then
+            local lead_st = mod.vehicles and mod.vehicles[cdata.vehicles[1]]
+            surface = lead_st and lead_st.entity and lead_st.entity.valid and lead_st.entity.surface
+          end
+          if surface and surface.valid then
+            common_path.render_convoy_trunk(cdata, cdata.master_path, surface, true)
+          end
+          if cdata.vehicles then
+            for _, vid in ipairs(cdata.vehicles) do
+              local v_st = mod.vehicles and mod.vehicles[vid]
+              if v_st and v_st.path then
+                for _, pt in ipairs(v_st.path) do
+                  if type(pt) == "table" and pt.is_trunk then
+                    local m_node = find_master_node(cdata.master_path, pt)
+                    if m_node then
+                      pt.shared_node = m_node
+                      common_path.retain_path_point(m_node, vid)
+                    end
+                  end
+                end
+              end
+            end
+          end
+          for _, m_pt in ipairs(cdata.master_path) do
+            if type(m_pt) == "table" and not m_pt.is_patrol and (not m_pt.needed_by or next(m_pt.needed_by) == nil) then
+              common_path.release_path_point(m_pt, nil, true)
+            end
+          end
+        end
+      end
+    end
+
+    if mod.vehicles then
+      for _, v_st in pairs(mod.vehicles) do
+        if type(v_st) == "table" and v_st.entity and v_st.entity.valid then
+          if v_st.path and #v_st.path > 0 then
+            common_path.sync_path_renderings(v_st)
+          end
+          if v_st.goal then
+            common_path.render_target(v_st)
+          end
+        end
+      end
+    end
+  end
+
+  local function migrate_point_list_owner(pts, old_id, new_id)
+    if not pts then return end
+    for _, pt in ipairs(pts) do
+      local node = get_owner_node(pt)
+      if node then
+        if node.needed_by and node.needed_by[old_id] then
+          node.needed_by[old_id] = nil
+          node.needed_by[new_id] = true
+        end
+        if node.patrol_owners and node.patrol_owners[old_id] then
+          node.patrol_owners[old_id] = nil
+          node.patrol_owners[new_id] = true
+        end
+      end
+    end
+  end
+
+  
+  common_path.migrate_vehicle_point_owners = function(state, old_id, new_id)
+    if not (state and old_id and new_id) or old_id == new_id then return end
+    migrate_point_list_owner(state.path, old_id, new_id)
+    if state.patrol_leg_nodes then
+      for _, leg_nodes in pairs(state.patrol_leg_nodes) do
+        migrate_point_list_owner(leg_nodes, old_id, new_id)
       end
     end
   end

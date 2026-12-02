@@ -90,15 +90,15 @@ return function(driving)
       state.rescue_cycle_count = (state.rescue_cycle_count or 0) + 1
       
       if state.rescue_cycle_count >= 3 then
+        
+        if AD_path and AD_path.remove_path_rendering then
+          AD_path.remove_path_rendering(state)
+        end
         state.goal = nil
         state.last_target_goal = nil
         state.path = nil
         state.arrived = true
         state.rescue_cycle_count = nil
-        
-        if AD_path and AD_path.remove_path_rendering then
-          AD_path.remove_path_rendering(state)
-        end
         
         if not state.is_spider then
           AD_vehicle.brake(state, {allow_other_direction = true})
@@ -238,19 +238,8 @@ return function(driving)
 
     
     local is_continuing = state.is_patrol or (state.patrol_spots and #state.patrol_spots >= 2) or state.follow or state.follow_vehicle_id or (state.escort_followers and next(state.escort_followers) ~= nil) or (state.order_queue and #state.order_queue > 0)
-    if not is_continuing then
-      local passenger = vehicle.get_passenger()
-      
-      if passenger and passenger.valid and (passenger.name == AD.dummy_gate_name or passenger.name == AD.dummy_passenger_name) then
-        passenger.destroy()
-      end
-      
-      if state.occupants then
-        if state.occupants.dummy and state.occupants.dummy.valid and (state.occupants.dummy.name == AD.dummy_gate_name or state.occupants.dummy.name == AD.dummy_passenger_name) then
-          state.occupants.dummy.destroy()
-        end
-        state.occupants.dummy = nil
-      end
+    if not is_continuing and AD_vehicle and AD_vehicle.release_transport_dummy then
+      AD_vehicle.release_transport_dummy(vehicle, state)
     end
 
     
@@ -927,7 +916,10 @@ return function(driving)
             local p_idx = 1
             while p_idx <= #state.path do
               if state.path[p_idx] and state.path[p_idx].is_patrol_approach then
-                table.remove(state.path, p_idx)
+                local rem_pt = table.remove(state.path, p_idx)
+                if rem_pt and AD_path and AD_path.release_path_point then
+                  AD_path.release_path_point(rem_pt, state.id)
+                end
               else
                 p_idx = p_idx + 1
               end
@@ -1270,11 +1262,6 @@ return function(driving)
     
     if not next(state.path) then
       return handle_arrival_and_orders(state, vehicle)
-    end
-
-    
-    if state.path_index and state.path_index <= #state.path then
-      AD_path.render_path(state)
     end
 
     

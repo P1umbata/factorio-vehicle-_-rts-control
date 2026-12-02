@@ -73,8 +73,10 @@ return function(common_path)
         state.is_awaiting_queue = true
         state.is_awaiting_engine_path = true
         state.is_driving = false
+        if common_path.remove_path_rendering then
+          common_path.remove_path_rendering(state)
+        end
         state.path = nil
-        state.path_index = nil
         if not state.is_spider then
           AD_vehicle.brake(state)
         end
@@ -185,6 +187,81 @@ return function(common_path)
   
   
   
+  local function clear_queued_state_flags(item, state)
+    if state then
+      state.is_awaiting_queue = nil
+      state.is_awaiting_engine_path = nil
+      state.is_awaiting_extension_path = nil
+      if state.status == "waiting_path" then
+        state.status = nil
+      end
+    end
+    if item and item.mode == "convoy_extension" then
+      local cid = (item.extra_data and item.extra_data.convoy_id) or item.convoy_id
+      local cdata = cid and mod.active_convoys and mod.active_convoys[cid]
+      if cdata then
+        cdata.waiting_extension_path = nil
+      end
+    end
+  end
+
+  local function handle_queued_request_failure(item, state)
+    if item.mode == "standard" or item.mode == "spider" then
+      clear_queued_state_flags(item, state)
+      if state and common_path.handle_path_failure_with_rescue then
+        common_path.handle_path_failure_with_rescue(state)
+      end
+    elseif item.mode == "convoy_trunk" then
+      local cid = (item.extra_data and item.extra_data.convoy_id) or item.convoy_id
+      if cid and AD_driving and AD_driving.convoy and AD_driving.convoy.abort_convoy_to_standard then
+        AD_driving.convoy.abort_convoy_to_standard(cid)
+      end
+    elseif item.mode == "convoy_extension" or item.mode == "path_extension" or item.mode == "convoy_entry" or item.mode == "convoy_exit" then
+      clear_queued_state_flags(item, state)
+    end
+  end
+
+  
+  local function resolve_live_dispatch_entity(item, state)
+    if item.mode == "convoy_trunk" or item.mode == "convoy_extension" then
+      local cid = (item.extra_data and item.extra_data.convoy_id) or item.convoy_id
+      local cdata = cid and mod.active_convoys and mod.active_convoys[cid]
+      if not cdata then
+        return nil, false
+      end
+      local ign = item.path_args and item.path_args.entity_to_ignore
+      if ign and ign.valid then
+        return ign, true
+      end
+      local lead_st = cdata.leader_id and mod.vehicles and mod.vehicles[cdata.leader_id]
+      if lead_st and lead_st.entity and lead_st.entity.valid then
+        return lead_st.entity, true
+      end
+      if cdata.vehicles then
+        for _, member_id in ipairs(cdata.vehicles) do
+          local m_st = mod.vehicles and mod.vehicles[member_id]
+          if m_st and m_st.entity and m_st.entity.valid then
+            return m_st.entity, true
+          end
+        end
+      end
+      return nil, false
+    end
+
+    local live_ent = nil
+    if state and state.entity and state.entity.valid then
+      live_ent = state.entity
+    elseif item.vehicle and item.vehicle.valid then
+      live_ent = item.vehicle
+    elseif item.path_args and item.path_args.entity_to_ignore and item.path_args.entity_to_ignore.valid then
+      live_ent = item.path_args.entity_to_ignore
+    end
+    if not (live_ent and live_ent.valid) then
+      return nil, false
+    end
+    return live_ent, true
+  end
+
   common_path.process_engine_path_queue = function(budget)
     local remaining_budget = budget or DEFAULT_TICK_BUDGET
     if not (mod.path_engine_queue and #mod.path_engine_queue > 0) then
@@ -200,131 +277,89 @@ return function(common_path)
       end
 
       local state = item.state or (mod.vehicles and mod.vehicles[vid])
-      local vehicle = (item.vehicle and item.vehicle.valid and item.vehicle) or (state and state.entity)
-      local surf = (vehicle and vehicle.valid and vehicle.surface) or (item.surface and item.surface.valid and item.surface)
+      local live_ent, entity_ok = resolve_live_dispatch_entity(item, state)
+      local item_surf = (item.surface and item.surface.valid) and item.surface or nil
+      if entity_ok and item_surf and live_ent and live_ent.valid and live_ent.surface ~= item_surf then
+        entity_ok = false
+      end
+      local surf = (live_ent and live_ent.valid and live_ent.surface) or item_surf
 
-      if surf then
+      
+      local is_stale = false
+      if state and state.pending_stop ~= nil then
+        is_stale = true
+      elseif state and item.order_generation and state.order_generation and item.order_generation ~= state.order_generation then
+        is_stale = true
+      elseif (item.mode == "standard" or item.mode == "spider") and state and not state.is_awaiting_queue and not state.is_awaiting_engine_path then
+        is_stale = true
+      end
+
+      if is_stale then
+      elseif not (entity_ok and surf and surf.valid and item.path_args) then
         
-        local is_stale = false
-        if state and state.pending_stop ~= nil then
-          is_stale = true
-        elseif state and item.order_generation and state.order_generation and item.order_generation ~= state.order_generation then
-          is_stale = true
-        elseif (item.mode == "standard" or item.mode == "spider") and state and not state.is_awaiting_queue and not state.is_awaiting_engine_path then
-          is_stale = true
+        clear_queued_state_flags(item, state)
+      elseif game.tick > item.timeout_tick then
+        handle_queued_request_failure(item, state)
+      else
+        
+        item.path_args.entity_to_ignore = (live_ent and live_ent.valid) and live_ent or nil
+        local req_force = item.path_args.force
+        if type(req_force) == "userdata" and not req_force.valid then
+          item.path_args.force = (live_ent and live_ent.valid and live_ent.force) or nil
         end
 
-        if is_stale then
         
-        elseif game.tick > item.timeout_tick then
-          if item.mode == "standard" or item.mode == "spider" then
+        local req_id = surf.request_path(item.path_args)
+        if req_id then
+          remaining_budget = remaining_budget - 1
+          if item.mode == "convoy_trunk" then
+            mod.convoy_trunk_requests = mod.convoy_trunk_requests or {}
+            local cid = (item.extra_data and item.extra_data.convoy_id) or item.convoy_id
+            mod.convoy_trunk_requests[req_id] = cid
+            local cdata = mod.active_convoys and mod.active_convoys[cid]
+            if cdata then cdata.trunk_request_id = req_id end
+          elseif item.mode == "convoy_entry" then
+            mod.convoy_entry_requests = mod.convoy_entry_requests or {}
+            mod.convoy_entry_requests[req_id] = item.extra_data
+            if state then state.is_awaiting_queue = nil end
+          elseif item.mode == "convoy_exit" then
+            mod.convoy_exit_requests = mod.convoy_exit_requests or {}
+            mod.convoy_exit_requests[req_id] = item.extra_data
+            if state then state.is_awaiting_queue = nil end
+          elseif item.mode == "convoy_extension" then
+            mod.convoy_extension_requests = mod.convoy_extension_requests or {}
+            mod.convoy_extension_requests[req_id] = item.extra_data
+          elseif item.mode == "path_extension" then
+            mod.path_extension_requests = mod.path_extension_requests or {}
+            mod.path_extension_requests[req_id] = item.extra_data
+            if state then state.is_awaiting_queue = nil end
+          else
+            
             if state then
               state.is_awaiting_queue = nil
-              state.is_awaiting_engine_path = nil
-              if state.status == "waiting_path" then state.status = nil end
-              if common_path.handle_path_failure_with_rescue then
-                common_path.handle_path_failure_with_rescue(state)
-              end
+              state.path_request = req_id
+              state.path_request_tick = game.tick
+              state.is_awaiting_engine_path = true
+              state.goal = item.goal
             end
-          elseif item.mode == "convoy_trunk" then
-            local cid = item.extra_data and item.extra_data.convoy_id
-            if cid and AD_driving and AD_driving.convoy and AD_driving.convoy.abort_convoy_to_standard then
-              AD_driving.convoy.abort_convoy_to_standard(cid)
-            end
-          elseif item.mode == "convoy_extension" then
-            local cid = item.extra_data and item.extra_data.convoy_id
-            local cdata = cid and mod.active_convoys and mod.active_convoys[cid]
-            if cdata then cdata.waiting_extension_path = nil end
-          elseif item.mode == "path_extension" then
-            if state then state.is_awaiting_extension_path = nil end
-          elseif item.mode == "convoy_entry" or item.mode == "convoy_exit" then
-            if state then state.is_awaiting_queue = nil end
+            mod.path_requests = mod.path_requests or {}
+            mod.path_requests[req_id] = vid
+            mod.path_request_modes = mod.path_request_modes or {}
+            mod.path_request_modes[req_id] = item.mode
+            mod.path_request_generations = mod.path_request_generations or {}
+            mod.path_request_generations[req_id] = item.order_generation or (state and state.order_generation)
           end
         else
           
-          local req_id = surf.request_path(item.path_args)
-          if req_id then
+          if (item.retry_count or 0) < 3 then
+            item.retry_count = (item.retry_count or 0) + 1
+            table.insert(mod.path_engine_queue, item)
+            if mod.queued_engine_vehicles then
+              mod.queued_engine_vehicles[vid] = true
+            end
             remaining_budget = remaining_budget - 1
-            if item.mode == "convoy_trunk" then
-              mod.convoy_trunk_requests = mod.convoy_trunk_requests or {}
-              local cid = (item.extra_data and item.extra_data.convoy_id) or item.convoy_id
-              mod.convoy_trunk_requests[req_id] = cid
-              local cdata = mod.active_convoys and mod.active_convoys[cid]
-              if cdata then cdata.trunk_request_id = req_id end
-            elseif item.mode == "convoy_entry" then
-              mod.convoy_entry_requests = mod.convoy_entry_requests or {}
-              mod.convoy_entry_requests[req_id] = item.extra_data
-              if state then state.is_awaiting_queue = nil end
-            elseif item.mode == "convoy_exit" then
-              mod.convoy_exit_requests = mod.convoy_exit_requests or {}
-              mod.convoy_exit_requests[req_id] = item.extra_data
-              if state then state.is_awaiting_queue = nil end
-            elseif item.mode == "convoy_extension" then
-              mod.convoy_extension_requests = mod.convoy_extension_requests or {}
-              mod.convoy_extension_requests[req_id] = item.extra_data
-            elseif item.mode == "path_extension" then
-              mod.path_extension_requests = mod.path_extension_requests or {}
-              mod.path_extension_requests[req_id] = item.extra_data
-              if state then state.is_awaiting_queue = nil end
-            else
-              
-              if state then
-                state.is_awaiting_queue = nil
-                state.path_request = req_id
-                state.path_request_tick = game.tick
-                state.is_awaiting_engine_path = true
-                state.goal = item.goal
-              end
-              mod.path_requests = mod.path_requests or {}
-              mod.path_requests[req_id] = vid
-              mod.path_request_modes = mod.path_request_modes or {}
-              mod.path_request_modes[req_id] = item.mode
-              mod.path_request_generations = mod.path_request_generations or {}
-              mod.path_request_generations[req_id] = item.order_generation or (state and state.order_generation)
-            end
           else
-            
-            if (item.retry_count or 0) < 3 then
-              item.retry_count = (item.retry_count or 0) + 1
-              table.insert(mod.path_engine_queue, item)
-              if mod.queued_engine_vehicles then
-                mod.queued_engine_vehicles[vid] = true
-              end
-              remaining_budget = remaining_budget - 1
-            else
-              if item.mode == "standard" or item.mode == "spider" then
-                if state then
-                  state.is_awaiting_queue = nil
-                  state.is_awaiting_engine_path = nil
-                  if state.status == "waiting_path" then state.status = nil end
-                  if common_path.handle_path_failure_with_rescue then
-                    common_path.handle_path_failure_with_rescue(state)
-                  end
-                end
-              elseif item.mode == "convoy_trunk" then
-                local cid = item.extra_data and item.extra_data.convoy_id
-                if cid and AD_driving and AD_driving.convoy and AD_driving.convoy.abort_convoy_to_standard then
-                  AD_driving.convoy.abort_convoy_to_standard(cid)
-                end
-              elseif item.mode == "convoy_extension" then
-                local cid = item.extra_data and item.extra_data.convoy_id
-                local cdata = cid and mod.active_convoys and mod.active_convoys[cid]
-                if cdata then cdata.waiting_extension_path = nil end
-              elseif item.mode == "path_extension" then
-                if state then state.is_awaiting_extension_path = nil end
-              elseif item.mode == "convoy_entry" or item.mode == "convoy_exit" then
-                if state then state.is_awaiting_queue = nil end
-              end
-            end
-          end
-        end
-      else
-        
-        if state then
-          state.is_awaiting_queue = nil
-          state.is_awaiting_engine_path = nil
-          if state.status == "waiting_path" then
-            state.status = nil
+            handle_queued_request_failure(item, state)
           end
         end
       end

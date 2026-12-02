@@ -1,4 +1,19 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.72
+Date: 02. 12. 2026
+  Bugfixes:
+    - Fixed a game crash when a vehicle is destroyed.
+    - Fixed stuck patrol waypoints on vehicles with a custom takeoff mode.
+
+---------------------------------------------------------------------------------------------------
+Version: 2.1.71
+Date: 02. 12. 2026
+  Changes:
+    - Refactored route line rendering between waypoints, eliminating various minor visual bugs.
+  Bugfixes:
+    - Fixed interaction between auto-shooting and autopilot so they no longer interfere when stopping or when a player boards a vehicle.
+
+---------------------------------------------------------------------------------------------------
 Version: 2.1.70
 Date: 29. 11. 2026
   Bugfixes:

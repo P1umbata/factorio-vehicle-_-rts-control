@@ -20,29 +20,6 @@ return function(common_events)
     end
 
     
-    if (game.tick % 180 == 0) then
-      if mod.path_renderings then
-        for id, segments in pairs(mod.path_renderings) do
-          if not (mod.vehicles and mod.vehicles[id]) then
-            AD_path.remove_path_rendering({id = id})
-          end
-        end
-      end
-      if mod.active_convoys then
-        for cid, cdata in pairs(mod.active_convoys) do
-          if cdata.master_renderings then
-            for s = #cdata.master_renderings, 1, -1 do
-              local r = cdata.master_renderings[s]
-              if not ((r.game and r.game.valid) or (r.chart and r.chart.valid)) then
-                table.remove(cdata.master_renderings, s)
-              end
-            end
-          end
-        end
-      end
-    end
-
-    
     if (game.tick % 30 == 0) and mod.vehicles then
       for v_id, v_state in pairs(mod.vehicles) do
         if v_state then
