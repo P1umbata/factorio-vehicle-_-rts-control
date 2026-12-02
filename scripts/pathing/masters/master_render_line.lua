@@ -59,8 +59,19 @@ return function(common_path)
   
   
   
+  local function is_valid_force_id(force)
+    local t = type(force)
+    if t == "string" or t == "number" then
+      return true
+    end
+    if t == "userdata" or t == "table" then
+      return force.valid ~= false and (force.valid == true or force.name ~= nil)
+    end
+    return false
+  end
+
   common_path.master_draw_path_segment = function(surface, force, from, to, is_patrol, options)
-    if not (surface and force and from and to) then return nil end
+    if not (surface and from and to and is_valid_force_id(force)) then return nil end
 
     options = options or {}
     local line_color, line_width = common_path.master_get_path_line_style(is_patrol)
@@ -100,7 +111,7 @@ return function(common_path)
     local line_from = is_entity_from and from or f_pos
     local line_to = t_pos
 
-    local forces_list = (type(force) == "table" and force.name) and { force } or (type(force) == "string" and { force } or { force })
+    local forces_list = { force }
 
     
     local game_line = rendering.draw_line({

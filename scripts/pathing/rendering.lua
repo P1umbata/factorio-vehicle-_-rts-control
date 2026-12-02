@@ -791,13 +791,34 @@ return function(common_path)
     if mod.active_convoys then
       for _, cdata in pairs(mod.active_convoys) do
         if type(cdata) == "table" and cdata.master_path and #cdata.master_path > 0 then
-          local surface = cdata.surface
-          if not (surface and surface.valid) and cdata.vehicles and cdata.vehicles[1] then
-            local lead_st = mod.vehicles and mod.vehicles[cdata.vehicles[1]]
-            surface = lead_st and lead_st.entity and lead_st.entity.valid and lead_st.entity.surface
+          local surface = (cdata.surface and cdata.surface.valid) and cdata.surface or nil
+          local force = cdata.force
+          if type(force) == "userdata" or type(force) == "table" then
+            force = force.valid and force or nil
+          elseif type(force) ~= "string" and type(force) ~= "number" then
+            force = nil
           end
-          if surface and surface.valid then
-            common_path.render_convoy_trunk(cdata, cdata.master_path, surface, true)
+
+          if (not surface or not force) and cdata.vehicles then
+            for _, vid in ipairs(cdata.vehicles) do
+              local vst = mod.vehicles and mod.vehicles[vid]
+              if vst and vst.entity and vst.entity.valid then
+                surface = surface or vst.entity.surface
+                force = force or vst.entity.force
+                if surface and surface.valid and force then break end
+              end
+            end
+          end
+
+          if not force and cdata.player_index and game and game.players then
+            local player = game.players[cdata.player_index]
+            if player and player.valid then
+              force = player.force
+            end
+          end
+
+          if surface and surface.valid and force then
+            common_path.render_convoy_trunk(cdata, cdata.master_path, surface, force)
           end
           if cdata.vehicles then
             for _, vid in ipairs(cdata.vehicles) do

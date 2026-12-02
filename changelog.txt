@@ -4,6 +4,7 @@ Date: 02. 12. 2026
   Bugfixes:
     - Fixed a game crash when a vehicle is destroyed.
     - Fixed stuck patrol waypoints on vehicles with a custom takeoff mode.
+    - Fixed a crash when updating the mod on saves with active convoys.
 
 ---------------------------------------------------------------------------------------------------
 Version: 2.1.71
