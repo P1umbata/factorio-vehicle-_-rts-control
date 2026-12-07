@@ -24,12 +24,9 @@ return function(common_player)
     
     local f_data = player and player.valid and mod.force_data and mod.force_data[player.force.name]
     local is_unlocked = (f_data and f_data.enable_selectiontool)
-    if not is_unlocked and player and player.valid then
-      local tech = player.force.technologies["autodriving"] or player.force.technologies["nullius-autodriving"]
-      if tech and tech.researched then
-        if f_data then f_data.enable_selectiontool = true end
-        is_unlocked = true
-      end
+    if not is_unlocked and player and player.valid and AD_force and AD_force.is_remote_unlocked and AD_force.is_remote_unlocked(player.force, f_data) then
+      if f_data then f_data.enable_selectiontool = true end
+      is_unlocked = true
     end
 
     if not is_unlocked then

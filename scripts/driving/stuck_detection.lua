@@ -91,8 +91,12 @@ return function(driving)
     local dash_length = segment_angle * 0.70 
     local start_base = -math.pi * 0.5 
     local cfg_color = mod and mod.settings and mod.settings.visual_stuck_arcs_color
-    local red_color = cfg_color and {r = cfg_color.r, g = cfg_color.g, b = cfg_color.b, a = cfg_color.a or 0.90} or {r = 1.0, g = 0.15, b = 0.15, a = 0.90}
-    local bg_color  = {r = 0.35, g = 0.35, b = 0.38, a = 0.20}
+    local raw_red = cfg_color or {r = 1.0, g = 0.15, b = 0.15, a = 0.90}
+    local raw_bg  = {r = 0.35, g = 0.35, b = 0.38, a = 0.20}
+    local red_color = (AD and AD.premultiply_color) and AD.premultiply_color(raw_red, 1.0, 0.90)
+      or {r = raw_red.r * (raw_red.a or 0.90), g = raw_red.g * (raw_red.a or 0.90), b = raw_red.b * (raw_red.a or 0.90), a = raw_red.a or 0.90}
+    local bg_color = (AD and AD.premultiply_color) and AD.premultiply_color(raw_bg, 1.0, 0.20)
+      or {r = raw_bg.r * 0.20, g = raw_bg.g * 0.20, b = raw_bg.b * 0.20, a = 0.20}
 
     local new_ids = {}
     for i = 1, total_dashes do

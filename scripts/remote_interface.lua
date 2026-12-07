@@ -35,9 +35,6 @@ local remote_funcs = {
     local data = {}
     if state then
       data.owner = state.owner
-
-      data.GCKI_owner = state.GCKI_owned_by
-      data.GCKI_locker = state.GCKI_locked_by
     end
 
     
@@ -162,30 +159,11 @@ local remote_funcs = {
     mod.on_vehicle_wagon = mod.on_vehicle_wagon or {}
     local vehicle
 
-    local GCKI_owner, GCKI_locker
     for v, v_data in pairs(vehicles) do
       vehicle = v_data.entity
       if vehicle and vehicle.valid then
-        
-        
-        if v_data.GCKI_locker or v_data.GCKI_owner then
-          GCKI_owner = AD.ascertain_player(v_data.GCKI_owner)
-          if GCKI_owner and GCKI_owner.valid then
-            v_data.GCKI_owned_by = v_data.GCKI_locker
-            v_data.GCKI_owner = nil
-end
-
-          GCKI_locker = AD.ascertain_player(v_data.GCKI_locker)
-          if GCKI_locker and GCKI_locker.valid then
-            v_data.GCKI_locked_by = v_data.GCKI_locker
-            v_data.GCKI_locker = nil
-end
-
-end
-
         mod.on_vehicle_wagon[vehicle.unit_number] = table.deepcopy(v_data)
-
-end
+      end
     end
 
   end,
@@ -202,7 +180,6 @@ end
       local pass_on_flags = {
         keep_color = true,
         keep_custom_name = true,
-        ignore_GCKI = true,
       }
 
       AD_vehicle.remove_vehicle(state, pass_on_flags)
@@ -274,11 +251,6 @@ end
     end
 
     ret = id and mod.named_vehicles.by_id[id]
-    
-    
-      
-      
-    
 
     return ret
   end,
@@ -344,73 +316,6 @@ end
   end,
 
   
-  exchange_mod_data = function(mod_data, mod_name)
-
-    if mod_name ~= GCKI_NAME then
-      return
-    end
-
-    mod = storage
-
-    local states = mod.vehicles
-    local cnt = 0
-
-    local owned, locked = mod_data.owned, mod_data.locked
-    
-    local locker, owner, updated
-
-    
-    mod.GCKI_prototypes = {}
-    for t, proto_types in pairs(mod_data.protos or AD.EMPTY_TAB) do
-      for p_name, p in pairs(proto_types or AD.EMPTY_TAB) do
-        mod.GCKI_prototypes[p_name] = true
-        cnt = cnt + 1
-      end
-    end
-
-    
-    cnt = 0
-    for s, state in pairs(states or AD.EMPTY_TAB) do
-      owner = state.GCKI_owned_by
-      locker = state.GCKI_locked_by
-      updated = false
-
-      if owned and owned[s] ~= owner then
-        state.GCKI_owned_by = owned[s]
-        updated = true
-      end
-
-      if locked and locked[s] ~= locker then
-        state.GCKI_locked_by = locked[s]
-        updated = true
-      end
-      cnt = updated and cnt + 1 or cnt
-    end
-
-    AD_cleanup.GCKI_data()
-
-    
-    local ours = mod.prototypes and mod.prototypes.vehicles and
-                                    mod.prototypes.vehicles.map
-    local ret = {protos = {}, owned = {}}
-    for t, proto_types in pairs(ours or AD.EMPTY_TAB) do
-      for p_name, p in pairs(proto_types or AD.EMPTY_TAB) do
-        ret.protos[p_name] = true
-      end
-    end
-
-    cnt = 0
-    for s, state in pairs(states) do
-      if state.owner then
-        ret.owned[s] = state.owner
-        cnt = cnt + 1
-      end
-    end
-
-    return ret
-  end,
-
-  
   
   store_orig_color = function(vehicle, color, mod_name)
 
@@ -432,9 +337,6 @@ end
   end,
 
   
-  
-  
-  
   store_related_rendering = function(vehicle_id, rendering_id, mod_name)
 
     local on_cam
@@ -443,45 +345,6 @@ end
       on_cam = p_data.show_on_camera
       if on_cam and on_cam.id == vehicle_id then
         on_cam.related_rendering = rendering_id
-      end
-    end
-
-  end,
-
-  
-  set_GCKI_owner = function(vehicle, owner)
-
-    local v_id = (type(vehicle) == "number" and vehicle) or
-                 (AD_vehicle.is_autodrive_vehicle(vehicle) and vehicle.unit_number) or
-                 nil
-
-    mod.vehicles = mod.vehicles or {}
-    local state = v_id and mod.vehicles[v_id]
-
-    if state then
-      if not (state.GCKI_owned_by == owner) then
-        state.GCKI_owned_by = owner
-        AD_gui.gui_vehicle_publish(state)
-      end
-end
-
-  end,
-
-  
-  set_GCKI_locker = function(vehicle, locker)
-
-    locker = AD.ascertain_player(locker)
-    locker = locker and locker.valid and locker.index
-
-    local v_id = (type(vehicle) == "number" and vehicle) or
-                 (AD_vehicle.is_autodrive_vehicle(vehicle) and vehicle.unit_number) or
-                 nil
-    local state = v_id and mod.vehicles and mod.vehicles[v_id]
-
-    if state then
-      if not (state.GCKI_locked_by == locker) then
-        state.GCKI_locked_by = locker
-        AD_gui.gui_vehicle_publish(state)
       end
     end
 

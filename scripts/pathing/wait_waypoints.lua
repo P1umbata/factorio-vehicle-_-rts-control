@@ -102,12 +102,36 @@ return function(common_path)
       return
     end
 
+    local alpha_mult = (AD and AD.get_patrol_visual_alpha_mult) and AD.get_patrol_visual_alpha_mult(f) or 1.0
+
+    
+    if alpha_mult <= 0 then
+      if common_path.hide_waypoint_timer_visuals then
+        common_path.hide_waypoint_timer_visuals(wpt)
+      end
+      return
+    end
+
+    if wpt.last_alpha_mult ~= alpha_mult and wpt.render_circle then
+      if wpt.render_circle.valid then
+        wpt.render_circle.destroy()
+      end
+      wpt.render_circle = nil
+    end
+    wpt.last_alpha_mult = alpha_mult
+
     local pos = { x = wpt.x, y = wpt.y }
+    local circle_color = (AD and AD.premultiply_color)
+      and AD.premultiply_color({ r = 1.0, g = 0.72, b = 0.1, a = 0.85 }, alpha_mult, 0.85)
+      or { r = 1.0 * 0.85 * alpha_mult, g = 0.72 * 0.85 * alpha_mult, b = 0.1 * 0.85 * alpha_mult, a = 0.85 * alpha_mult }
+    local text_color = (AD and AD.premultiply_color)
+      and AD.premultiply_color({ r = 1.0, g = 0.92, b = 0.35, a = 1.0 }, alpha_mult, 1.0)
+      or { r = 1.0 * alpha_mult, g = 0.92 * alpha_mult, b = 0.35 * alpha_mult, a = alpha_mult }
 
     
     if not (wpt.render_circle and wpt.render_circle.valid) then
       wpt.render_circle = rendering.draw_circle({
-        color = { r = 1.0, g = 0.72, b = 0.1, a = 0.85 },
+        color = circle_color,
         radius = 0.9,
         width = 3,
         filled = false,
@@ -127,7 +151,7 @@ return function(common_path)
       text = tostring(wpt.wait_seconds) .. "s",
       surface = surface,
       target = pos,
-      color = { r = 1.0, g = 0.92, b = 0.35, a = 1.0 },
+      color = text_color,
       scale = 1.35,
       alignment = "center",
       vertical_alignment = "middle",
@@ -136,7 +160,12 @@ return function(common_path)
     })
 
     
-    common_path.ensure_waypoint_marker(wpt, surface, f)
+    local has_remote = (not AD or not AD.has_force_remote_control) or AD.has_force_remote_control(f)
+    if has_remote then
+      common_path.ensure_waypoint_marker(wpt, surface, f)
+    elseif common_path.destroy_waypoint_marker then
+      common_path.destroy_waypoint_marker(wpt)
+    end
   end
 
   
@@ -178,7 +207,7 @@ return function(common_path)
     end)
   end
 
-  common_path.clear_waypoint_timer = function(wpt)
+  common_path.destroy_waypoint_marker = function(wpt)
     if not wpt then return end
     if wpt.marker_entity and wpt.marker_entity.valid then
       if mod.waypoint_markers then
@@ -187,6 +216,12 @@ return function(common_path)
       pcall(function() wpt.marker_entity.destroy() end)
     end
     wpt.marker_entity = nil
+  end
+
+  common_path.hide_waypoint_timer_visuals = function(wpt)
+    if not wpt then return end
+    common_path.destroy_waypoint_marker(wpt)
+    wpt.last_alpha_mult = nil
 
     if wpt.render_circle then
       safe_destroy_render(wpt.render_circle)
@@ -197,6 +232,11 @@ return function(common_path)
       safe_destroy_render(wpt.render_text)
       wpt.render_text = nil
     end
+  end
+
+  common_path.clear_waypoint_timer = function(wpt)
+    if not wpt then return end
+    common_path.hide_waypoint_timer_visuals(wpt)
 
     wpt.wait_seconds = nil
 

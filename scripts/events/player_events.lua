@@ -1,3 +1,6 @@
+local Renderer = require("scripts.vehicle_groups.renderer")
+local Layout = require("scripts.vehicle_groups.layout")
+
 return function(common_events)
   local helper = common_events.helper
 
@@ -11,6 +14,10 @@ return function(common_events)
 
     if p_data and p_data.initialized then
       p_data.initialized = nil
+      AD_force.set_shortcut_available(p)
+      if AD_custom_input and AD_custom_input.helper and AD_custom_input.helper.check_optional_events then
+        AD_custom_input.helper.check_optional_events()
+      end
     else
       AD_player.init_player(p)
     end
@@ -189,9 +196,7 @@ end
         end
       end
 
-      if not GCKI then
-        AD_vehicle.reset_color(vehicle, occupants)
-      end
+      AD_vehicle.reset_color(vehicle, occupants)
     end
 
     if player and player.valid and player.vehicle and player.vehicle.valid then
@@ -411,51 +416,6 @@ end
       end
     end
 
-    if mod.settings.GCKI_keep_vehicles_on_force_change then
-
-      local wait_for_GCKI
-
-      for v, vehicle in pairs(old_force_data and old_force_data.vehicles or AD.EMPTY_TAB) do
-        if not vehicle.valid then
-          old_force_data.vehicles[v] = nil
-        elseif mod.vehicles[v] then
-          state = mod.vehicles[v]
-          publish = nil
-
-          if state.GCKI_owned_by == player.index or state.GCKI_locked_by == player.index then
-            wait_for_GCKI = true
-          else
-            remove_player_from_state()
-
-            if p_data then
-              local v_id = vehicle.unit_number
-              if p_data.show_on_camera and p_data.show_on_camera.id == v_id then
-                p_data.show_on_camera = nil
-              end
-              if p_data.show_on_map and p_data.show_on_map.id == v_id then
-                p_data.show_on_map = nil
-              end
-            end
-          end
-        end
-      end
-
-      local passon_flags = {
-        force_rebuild = true,
-        keep_show_on_camera = true,
-        keep_show_on_map = true,
-      }
-      AD_gui.initialize_guis(player, passon_flags)
-
-      if not wait_for_GCKI then
-        AD_force.init_force_data(old_force, {create_only = true})
-
-        AD_events.helper.update_optional_events_list({dont_create = true})
-      end
-
-      return
-    end
-
     do
       local old_vehicles = old_force_data and old_force_data.vehicles
       for v, vehicle in pairs(old_vehicles or AD.EMPTY_TAB) do
@@ -515,6 +475,19 @@ end
     return item == AD.remote_control_name or (type(item) == "string" and string.find(item, "autodrive") ~= nil)
   end
 
+  local function is_reverse_selection_mode(selection_mode)
+    return selection_mode == defines.selection_mode.reverse_select
+        or selection_mode == defines.selection_mode.alt_reverse_select
+  end
+
+  local function clear_order_drag(p)
+    if AD_player and AD_player.clear_order_drag then
+      AD_player.clear_order_drag(p)
+    elseif Renderer and Renderer.clear_order_drag_arrow then
+      Renderer.clear_order_drag_arrow(p)
+    end
+  end
+
   
   common_events.on_player_start_selected_area = function(event)
     if not is_autodrive_tool(event) then
@@ -524,11 +497,69 @@ end
     mod.player_data = mod.player_data or {}
     mod.player_data[p] = mod.player_data[p] or {}
     mod.player_data[p].is_selecting_area = true
+    if is_reverse_selection_mode(event.selection_mode) then
+      local cur_tick = event.tick or game.tick
+      local start_pos = event.position or event.cursor_position
+      if mod.last_loop_patrol_tick and mod.last_loop_patrol_tick[p] == cur_tick then
+        clear_order_drag(p)
+      elseif start_pos and event.surface and event.surface.valid then
+        local player = AD.ascertain_player(p)
+        local preview_vehicles = (player and player.valid and AD_player and AD_player.get_drag_preview_vehicles)
+                               and AD_player.get_drag_preview_vehicles(player, event.surface) or nil
+        if event.selection_mode == defines.selection_mode.alt_reverse_select
+           and AD_player and AD_player.is_active_loop_placement
+           and AD_player.is_active_loop_placement(preview_vehicles, p, cur_tick) then
+          clear_order_drag(p)
+        else
+          local drag_data = {
+            start_pos = { x = start_pos.x, y = start_pos.y },
+            start_tick = cur_tick,
+            surface_index = event.surface.index,
+          }
+          if preview_vehicles and #preview_vehicles > 0 then
+            local metrics = Layout.calculate_group_metrics(preview_vehicles, drag_data.start_pos, { player = player, p = p })
+            if metrics then
+              local radii = {}
+              for _, sv in ipairs(metrics.sorted_vehicles) do
+                table.insert(radii, Renderer.get_vehicle_reticle_radius(sv.vehicle))
+              end
+              drag_data.n_vehicles = #metrics.sorted_vehicles
+              drag_data.spacing = metrics.spacing
+              drag_data.shape = metrics.shape
+              drag_data.radii = radii
+            end
+          end
+          mod.player_data[p].order_drag = drag_data
+        end
+      end
+    else
+      clear_order_drag(p)
+    end
     if AD_player and AD_player.clear_cursor_icons then
       AD_player.clear_cursor_icons(p)
     end
     if AD_player and AD_player.sweep_orphan_cursor_renderings then
       AD_player.sweep_orphan_cursor_renderings(p)
+    end
+  end
+
+  
+  common_events.on_player_change_selected_area = function(event)
+    if not is_autodrive_tool(event) then
+      return
+    end
+    local p = event.player_index
+    if not is_reverse_selection_mode(event.selection_mode) then
+      if Renderer and Renderer.clear_order_drag_arrow then
+        Renderer.clear_order_drag_arrow(p)
+      end
+      return
+    end
+
+    local p_data = mod.player_data and mod.player_data[p]
+    local player = game.get_player(p)
+    if player and player.valid and AD_player and AD_player.update_order_drag_preview then
+      AD_player.update_order_drag_preview(player, p_data, event.cursor_position, event.surface, event.tick or game.tick)
     end
   end
 
@@ -541,6 +572,7 @@ end
     if mod.player_data and mod.player_data[p] then
       mod.player_data[p].is_selecting_area = nil
     end
+    clear_order_drag(p)
     if AD_player and AD_player.update_cursor_icons then
       AD_player.update_cursor_icons(p)
     end
@@ -558,6 +590,7 @@ end
     if mod.player_data and mod.player_data[p] then
       mod.player_data[p].is_selecting_area = nil
     end
+    clear_order_drag(p)
     AD_player.on_player_selected_area(event)
   end
 
@@ -571,16 +604,46 @@ end
     end
 
     local p = event.player_index
-    if mod.player_data and mod.player_data[p] then
-      mod.player_data[p].is_selecting_area = nil
-    end
+    local p_data = mod.player_data and mod.player_data[p]
+    local cur_tick = event.tick or game.tick
 
-    if mod.last_loop_patrol_tick and mod.last_loop_patrol_tick[p] == (event.tick or game.tick) then
+    if mod.last_loop_patrol_tick and mod.last_loop_patrol_tick[p] == cur_tick then
+      if p_data then
+        p_data.is_selecting_area = nil
+      end
+      clear_order_drag(p)
       return
     end
 
-    event.is_shift = (event.name == defines.events.on_player_alt_reverse_selected_area) or (event.is_shift == true) or (event.shift == true)
-    event.is_loop = (event.is_loop == true) or (event.is_ctrl == true) or (event.ctrl == true) or (event.control == true)
+    local is_shift = (event.name == defines.events.on_player_alt_reverse_selected_area) or (event.is_shift == true) or (event.shift == true)
+    local is_loop = (event.is_loop == true) or (event.is_ctrl == true) or (event.ctrl == true) or (event.control == true)
+    local drag = p_data and p_data.order_drag
+    if (not is_loop) and drag and drag.start_pos and event.area and event.surface and event.surface.valid and drag.surface_index == event.surface.index then
+      local area = event.area
+      local end_x = (math.abs(area.right_bottom.x - drag.start_pos.x) >= math.abs(area.left_top.x - drag.start_pos.x))
+                    and area.right_bottom.x or area.left_top.x
+      local end_y = (math.abs(area.right_bottom.y - drag.start_pos.y) >= math.abs(area.left_top.y - drag.start_pos.y))
+                    and area.right_bottom.y or area.left_top.y
+      local dx = end_x - drag.start_pos.x
+      local dy = end_y - drag.start_pos.y
+      local min_dist_sq = (AD_player and AD_player.ORDER_DRAG_MIN_DIST_SQ) or 4.0
+      local min_ticks = (AD_player and AD_player.ORDER_DRAG_MIN_TICKS) or 18
+      local elapsed = cur_tick - (drag.start_tick or cur_tick)
+      local dist_sq = dx * dx + dy * dy
+      if elapsed >= min_ticks and dist_sq > min_dist_sq then
+        local dist = math.sqrt(dist_sq)
+        event.target_override = { x = drag.start_pos.x, y = drag.start_pos.y }
+        event.formation_dir = { x = dx / dist, y = dy / dist }
+      end
+    end
+
+    if p_data then
+      p_data.is_selecting_area = nil
+    end
+    clear_order_drag(p)
+
+    event.is_shift = is_shift
+    event.is_loop = is_loop
     AD_player.on_player_alt_selected_area(event)
     if AD_player and AD_player.update_cursor_icons then
       AD_player.update_cursor_icons(p)

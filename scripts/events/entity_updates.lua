@@ -73,10 +73,7 @@ end
 
     AD_vehicle.store_orig_color(vehicle)
 
-    do
-      local flags = { GCKI_skip_next_event = true, GCKI_store_original_color = true }
-      AD_vehicle.reset_color(vehicle, flags)
-    end
+    AD_vehicle.reset_color(vehicle)
 
   end
 
@@ -85,12 +82,8 @@ end
   
   common_events.on_entity_renamed = function(event)
 
-    if GCKI then
-      return
-    end
-
     local vehicle
-    if (AD_vehicle.is_autodrive_vehicle(event.entity) or AD_vehicle.is_GCKI_vehicle(event.entity)) then
+    if AD_vehicle.is_autodrive_vehicle(event.entity) then
       vehicle = event.entity
     end
 

@@ -275,19 +275,7 @@ return function(common_player)
   local TXT_SCALE  = 0.75
 
   
-  common_player.has_remote_control = function(player)
-    if not (player and player.valid) then return false end
-    if player.cursor_stack and player.cursor_stack.valid_for_read and AD.is_remote_control(player.cursor_stack.name) then
-      return true
-    elseif player.cursor_ghost then
-      local gname = player.cursor_ghost.name
-      if type(gname) == "table" then gname = gname.name end
-      if AD.is_remote_control(gname) then
-        return true
-      end
-    end
-    return false
-  end
+  common_player.has_remote_control = AD.has_remote_control
 
   
   common_player.update_cursor_icons = function(p)

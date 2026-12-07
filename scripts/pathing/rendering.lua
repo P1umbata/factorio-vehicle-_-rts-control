@@ -176,10 +176,36 @@ return function(common_path)
   end
   common_path.get_path_total_length = get_path_total_length
 
+  local function is_follow_state(state)
+    return state ~= nil and (state.follow ~= nil or state.follow_vehicle_id ~= nil or state.drive_mode == "follow_player" or state.drive_mode == "follow_vehicle")
+  end
+
+  local function is_patrol_state(state)
+    if not state then return false end
+    if state.is_patrol == true then return true end
+    if state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys then
+      local cdata = mod.active_convoys[state.convoy_id]
+      if cdata and cdata.is_patrol == true then return true end
+    end
+    return false
+  end
+
+  local function is_patrol_visual_suppressed(force_or_player)
+    return AD and AD.is_patrol_visual_allowed and (not AD.is_patrol_visual_allowed(force_or_player)) or false
+  end
+
+  local function should_hide_follow_path_without_remote(state, vehicle)
+    if not is_follow_state(state) then return false end
+    if AD and AD.is_remote_visual_allowed then
+      local target_scope = (vehicle and vehicle.valid and vehicle.force) or state.follow or state.owner
+      return not AD.is_remote_visual_allowed("follow_path_require_remote", target_scope, true)
+    end
+    return false
+  end
+
   local function should_suppress_path_rendering(state)
     if not state then return false end
-    local is_follow = (state.follow ~= nil or state.follow_vehicle_id ~= nil or state.drive_mode == "follow_player" or state.drive_mode == "follow_vehicle")
-    if not is_follow then
+    if not is_follow_state(state) then
       state.path_render_suppressed = false
       return false
     end
@@ -226,10 +252,14 @@ return function(common_path)
     if not (path and #path > 0) then return end
 
     local suppressed_short = should_suppress_path_rendering(state)
-    local is_follow = (state.follow ~= nil or state.follow_vehicle_id ~= nil or state.drive_mode == "follow_player" or state.drive_mode == "follow_vehicle")
+    local is_follow = is_follow_state(state)
+    local is_patrol_vehicle = is_patrol_state(state)
+    local suppressed_follow_remote = is_follow and should_hide_follow_path_without_remote(state, vehicle)
+    local suppressed_patrol_remote = is_patrol_vehicle and is_patrol_visual_suppressed(vehicle.force)
+    local suppressed_path = suppressed_short or suppressed_follow_remote or suppressed_patrol_remote
     local is_rescue = (state.is_rescue_routing == true)
     local in_patrol_loop = (state.is_patrol == true) and (not state.in_patrol_approach)
-    local suppress_body_line = suppressed_short or is_follow or is_rescue or in_patrol_loop
+    local suppress_body_line = suppressed_path or is_follow or is_rescue or in_patrol_loop
 
     for i = 1, #path do
       local pt = path[i]
@@ -239,7 +269,12 @@ return function(common_path)
       if node then
         local is_p, is_wpt, is_qwpt = resolve_segment_flags(state, pt, node)
 
-        if i == 1 then
+        if suppressed_patrol_remote and (is_p or is_patrol_vehicle) and not node.is_trunk and not node.is_persistent then
+          if node.render_seg then
+            destroy_segment_pair(node.render_seg)
+            node.render_seg = nil
+          end
+        elseif i == 1 then
           if not node.is_trunk and not node.is_persistent then
             if suppress_body_line then
               if node.render_seg and node.render_seg.from == vehicle then
@@ -260,7 +295,7 @@ return function(common_path)
               end
             end
           end
-        elseif not suppressed_short and not node.is_trunk and not node.is_persistent then
+        elseif not suppressed_path and not node.is_trunk and not node.is_persistent then
           if not is_segment_valid(node.render_seg) then
             local p1 = path[i - 1].position or path[i - 1]
             local p2 = pt.position or pt
@@ -278,6 +313,23 @@ return function(common_path)
 
   common_path.render_path = common_path.sync_path_renderings
   common_path.sync_lead_segment = common_path.sync_path_renderings
+
+  common_path.refresh_follow_path_renderings = function()
+    if not mod.vehicles then return end
+    for _, state in pairs(mod.vehicles) do
+      if state and is_follow_state(state) then
+        local vehicle = state.entity
+        if vehicle and vehicle.valid and state.path and #state.path > 0 then
+          local vid = state.id or vehicle.unit_number
+          if should_suppress_path_rendering(state) or should_hide_follow_path_without_remote(state, vehicle) then
+            common_path.release_path_points(state.path, vid, false)
+          else
+            common_path.sync_path_renderings(state)
+          end
+        end
+      end
+    end
+  end
 
   
   
@@ -301,7 +353,16 @@ return function(common_path)
     if is_follow or not state.goal then return end
 
     local is_patrol = state.is_patrol or (state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys and mod.active_convoys[state.convoy_id] and mod.active_convoys[state.convoy_id].is_patrol)
-    local pointer_color = is_patrol and {r = 0.75, g = 0.25, b = 0.95, a = 0.45} or {r = 0.10, g = 0.55, b = 0.15, a = 0.35}
+    local alpha_mult = (is_patrol and AD and AD.get_patrol_visual_alpha_mult) and AD.get_patrol_visual_alpha_mult(vehicle.force) or 1.0
+    if is_patrol and alpha_mult <= 0 then return end
+    local pointer_color
+    if is_patrol then
+      local base_patrol = {r = 0.75, g = 0.25, b = 0.95, a = 0.45}
+      pointer_color = (AD and AD.premultiply_color) and AD.premultiply_color(base_patrol, alpha_mult, 0.45)
+        or {r = 0.75 * 0.45 * alpha_mult, g = 0.25 * 0.45 * alpha_mult, b = 0.95 * 0.45 * alpha_mult, a = 0.45 * alpha_mult}
+    else
+      pointer_color = {r = 0.10, g = 0.55, b = 0.15, a = 0.35}
+    end
 
     local render_data = {
       color = pointer_color,
@@ -443,6 +504,13 @@ return function(common_path)
         if options.is_closing and is_last then
           opt.skip_dot = true
         end
+        leg_pt.leg_from = { x = p1.x, y = p1.y }
+        leg_pt.leg_opt = {
+          is_loop_waypoint = opt.is_loop_waypoint,
+          is_patrol = true,
+          skip_dot = opt.skip_dot,
+          is_trunk = options.is_trunk and true or nil,
+        }
         if options.is_trunk then
           common_path.append_convoy_trunk_point(owner, p1, leg_pt, surface, force, opt)
         else
@@ -453,9 +521,7 @@ return function(common_path)
         if leg_owners then
           common_path.retain_patrol_point(leg_pt, leg_owners)
         end
-        if leg_pt.render_seg then
-          table.insert(owner.patrol_leg_nodes[leg_idx], leg_pt)
-        end
+        table.insert(owner.patrol_leg_nodes[leg_idx], leg_pt)
       end
     end
 
@@ -668,6 +734,189 @@ return function(common_path)
     return nil
   end
 
+  local function resolve_convoy_surface_force(cdata)
+    if not cdata then return nil, nil end
+    local surface = (cdata.surface and cdata.surface.valid) and cdata.surface or nil
+    local force = cdata.force
+    if type(force) == "userdata" or type(force) == "table" then
+      force = force.valid and force or nil
+    elseif type(force) ~= "string" and type(force) ~= "number" then
+      force = nil
+    end
+
+    if (not surface or not force) and cdata.vehicles then
+      for _, vid in ipairs(cdata.vehicles) do
+        local vst = mod.vehicles and mod.vehicles[vid]
+        if vst and vst.entity and vst.entity.valid then
+          surface = surface or vst.entity.surface
+          force = force or vst.entity.force
+          if surface and surface.valid and force then break end
+        end
+      end
+    end
+
+    if not force and cdata.player_index and game and game.players then
+      local player = game.players[cdata.player_index]
+      if player and player.valid then
+        force = player.force
+      end
+    end
+    return surface, force
+  end
+
+  local function refresh_patrol_leg_collection(owner, surface, force, allow_vis)
+    if not (owner and owner.patrol_leg_nodes) then return end
+    for _, leg_nodes in pairs(owner.patrol_leg_nodes) do
+      if type(leg_nodes) == "table" then
+        for k, leg_pt in ipairs(leg_nodes) do
+          local node = get_owner_node(leg_pt)
+          if node then
+            if not allow_vis then
+              if node.render_seg then
+                destroy_segment_pair(node.render_seg)
+                node.render_seg = nil
+              end
+            elseif not is_segment_valid(node.render_seg) and surface and surface.valid and force then
+              local p1 = leg_pt.leg_from or (k > 1 and (leg_nodes[k - 1].position or leg_nodes[k - 1]))
+              local p2 = leg_pt.position or leg_pt
+              if p1 and p2 then
+                local opt = leg_pt.leg_opt or {
+                  is_loop_waypoint = (leg_pt.is_loop_waypoint == true),
+                  is_patrol = true,
+                }
+                node.render_seg = common_path.master_draw_path_segment(surface, force, p1, p2, true, opt)
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  local function refresh_convoy_patrol_trunk(cdata, surface, force, allow_vis)
+    if not (cdata and cdata.master_path and #cdata.master_path > 0) then return end
+    local is_p = cdata.is_patrol and not cdata.in_patrol_approach
+    for i = 1, #cdata.master_path do
+      local node = cdata.master_path[i]
+      if type(node) == "table" then
+        local seg_is_p = (node.is_patrol ~= nil) and node.is_patrol or is_p
+        if seg_is_p or node.is_persistent then
+          if not allow_vis then
+            if node.render_seg then
+              destroy_segment_pair(node.render_seg)
+              node.render_seg = nil
+            end
+          elseif i >= 2 and not is_segment_valid(node.render_seg) and surface and surface.valid and force then
+            local p1 = cdata.master_path[i - 1].position or cdata.master_path[i - 1]
+            local p2 = node.position or node
+            if p1 and p2 then
+              local is_wpt = (node.is_loop_waypoint or node.target_idx ~= nil or node.waypoint_id ~= nil) and true or false
+              node.render_seg = common_path.master_draw_path_segment(
+                surface, force, p1, p2, true,
+                { is_loop_waypoint = is_wpt }
+              )
+            end
+          end
+        end
+      end
+    end
+  end
+
+  local function apply_patrol_renderings(force_hide)
+    if mod.waypoint_networks then
+      local drawn_dot_keys = (not force_hide) and {} or nil
+      for net_id, net in pairs(mod.waypoint_networks) do
+        if type(net) == "table" then
+          if common_path.master_refresh_network_visuals then
+            common_path.master_refresh_network_visuals(net_id, force_hide, drawn_dot_keys)
+          end
+          if not force_hide and net.nodes and common_path.update_waypoint_visuals then
+            local net_surf = net.surface_index and game and game.surfaces and game.surfaces[net.surface_index]
+            local net_force = net.force_name or "player"
+            for _, node in pairs(net.nodes) do
+              if type(node) == "table" and ((node.wait_seconds ~= nil and node.wait_seconds >= 0) or node.render_circle or node.render_text or node.marker_entity) then
+                local n_surf = (node.surface_index and game and game.surfaces and game.surfaces[node.surface_index]) or net_surf
+                if n_surf and n_surf.valid then
+                  common_path.update_waypoint_visuals(node, n_surf, node.force_name or net_force)
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+
+    if mod.active_convoys then
+      for _, cdata in pairs(mod.active_convoys) do
+        if type(cdata) == "table" and cdata.is_patrol then
+          local surface, force = resolve_convoy_surface_force(cdata)
+          local allow_vis = (not force_hide) and (not is_patrol_visual_suppressed(force))
+          refresh_patrol_leg_collection(cdata, surface, force, allow_vis)
+          refresh_convoy_patrol_trunk(cdata, surface, force, allow_vis)
+          if not force_hide and common_path.update_waypoint_visuals and cdata.patrol_targets and surface and surface.valid and force then
+            for _, wpt in ipairs(cdata.patrol_targets) do
+              if type(wpt) == "table" and ((wpt.wait_seconds ~= nil and wpt.wait_seconds >= 0) or wpt.render_circle or wpt.render_text or wpt.marker_entity) then
+                common_path.update_waypoint_visuals(wpt, surface, force)
+              end
+            end
+          end
+        end
+      end
+    end
+
+    if mod.vehicles then
+      for _, state in pairs(mod.vehicles) do
+        if type(state) == "table" then
+          local vehicle = state.entity
+          if vehicle and vehicle.valid then
+            local allow_vis = (not force_hide) and (not is_patrol_visual_suppressed(vehicle.force))
+            refresh_patrol_leg_collection(state, vehicle.surface, vehicle.force, allow_vis)
+            if is_patrol_state(state) then
+              if force_hide then
+                common_path.remove_target_rendering(state)
+                if state.path then
+                  for _, pt in ipairs(state.path) do
+                    local node = get_owner_node(pt)
+                    if node and not node.is_trunk and not node.is_persistent and node.render_seg then
+                      destroy_segment_pair(node.render_seg)
+                      node.render_seg = nil
+                    end
+                  end
+                end
+              else
+                if state.path and #state.path > 0 then
+                  common_path.sync_path_renderings(state)
+                end
+                if allow_vis and state.goal then
+                  common_path.render_target(state)
+                else
+                  common_path.remove_target_rendering(state)
+                end
+                if common_path.update_waypoint_visuals then
+                  local wpts = state.loop_waypoints or state.patrol_spots
+                  if wpts then
+                    for _, wpt in ipairs(wpts) do
+                      if type(wpt) == "table" and ((wpt.wait_seconds ~= nil and wpt.wait_seconds >= 0) or wpt.render_circle or wpt.render_text or wpt.marker_entity) then
+                        common_path.update_waypoint_visuals(wpt, vehicle.surface, vehicle.force)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  common_path.refresh_patrol_renderings = function(force_redraw)
+    if force_redraw then
+      apply_patrol_renderings(true)
+    end
+    apply_patrol_renderings(false)
+  end
+
   
   common_path.migrate_legacy_path_renderings = function()
     if not mod then return end
@@ -791,31 +1040,7 @@ return function(common_path)
     if mod.active_convoys then
       for _, cdata in pairs(mod.active_convoys) do
         if type(cdata) == "table" and cdata.master_path and #cdata.master_path > 0 then
-          local surface = (cdata.surface and cdata.surface.valid) and cdata.surface or nil
-          local force = cdata.force
-          if type(force) == "userdata" or type(force) == "table" then
-            force = force.valid and force or nil
-          elseif type(force) ~= "string" and type(force) ~= "number" then
-            force = nil
-          end
-
-          if (not surface or not force) and cdata.vehicles then
-            for _, vid in ipairs(cdata.vehicles) do
-              local vst = mod.vehicles and mod.vehicles[vid]
-              if vst and vst.entity and vst.entity.valid then
-                surface = surface or vst.entity.surface
-                force = force or vst.entity.force
-                if surface and surface.valid and force then break end
-              end
-            end
-          end
-
-          if not force and cdata.player_index and game and game.players then
-            local player = game.players[cdata.player_index]
-            if player and player.valid then
-              force = player.force
-            end
-          end
+          local surface, force = resolve_convoy_surface_force(cdata)
 
           if surface and surface.valid and force then
             common_path.render_convoy_trunk(cdata, cdata.master_path, surface, force)

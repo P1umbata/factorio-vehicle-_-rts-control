@@ -40,18 +40,7 @@ return function(common_vehicle)
     common_vehicle.clear_escort_lines(p_index)
 
     
-    local has_remote = false
-    if player.cursor_stack and player.cursor_stack.valid_for_read and AD.is_remote_control(player.cursor_stack.name) then
-      has_remote = true
-    elseif player.cursor_ghost then
-      local gname = player.cursor_ghost.name
-      if type(gname) == "table" then gname = gname.name end
-      if AD.is_remote_control(gname) then
-        has_remote = true
-      end
-    end
-
-    if not has_remote then return end
+    if not (AD.has_remote_control and AD.has_remote_control(player)) then return end
     if not mod.vehicles then return end
 
     local p_surface = player.surface
@@ -63,12 +52,14 @@ return function(common_vehicle)
     local raw_color = (AD and AD.settings_data and AD.settings_data.get_visual("path_line_color", player))
       or gs.path_line_color
       or {r = 0.15, g = 0.75, b = 0.30}
-    local color = {
-      r = raw_color.r,
-      g = raw_color.g,
-      b = raw_color.b,
-      a = 0.85
-    }
+    local color = (AD and AD.premultiply_color)
+      and AD.premultiply_color(raw_color, 1.0, 0.85)
+      or {
+        r = raw_color.r * (raw_color.a or 0.85),
+        g = raw_color.g * (raw_color.a or 0.85),
+        b = raw_color.b * (raw_color.a or 0.85),
+        a = raw_color.a or 0.85,
+      }
 
     local width = (AD and AD.settings_data and AD.settings_data.get_visual("path_line_thickness", player))
       or gs.path_line_width

@@ -113,11 +113,15 @@ helper.check_optional_events = function()
   end
 
   do
-    local unlocked
-    for f_name, f_data in pairs(mod.force_data or AD.EMPTY_TAB) do
-      if f_data.researched and next(f_data.researched) then
-        unlocked = true
-        break
+    local unlocked = (mod and mod.settings and mod.settings.remote_without_research)
+                  or (settings and settings.startup and settings.startup["autodrive-remote-without-research"]
+                      and settings.startup["autodrive-remote-without-research"].value == true)
+    if not unlocked then
+      for f_name, f_data in pairs(mod.force_data or AD.EMPTY_TAB) do
+        if (f_data.researched and next(f_data.researched)) or f_data.enable_selectiontool then
+          unlocked = true
+          break
+        end
       end
     end
     if unlocked then
@@ -288,6 +292,9 @@ custom_inputs.loop_patrol_order = function(event)
 
   mod.last_loop_patrol_tick = mod.last_loop_patrol_tick or {}
   mod.last_loop_patrol_tick[p] = event.tick or game.tick
+  if AD_player and AD_player.clear_order_drag then
+    AD_player.clear_order_drag(p)
+  end
 
   AD_player.on_player_alt_selected_area(area_event)
 end

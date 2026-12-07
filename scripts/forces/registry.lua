@@ -127,7 +127,8 @@ end
           have_vehicles = ignore_vehicles or
                           (f_data.vehicles and next(f_data.vehicles) and true) or
                           (f_data.new_vehicles and next(f_data.new_vehicles) and true)
-          have_unlock   = f_data.researched and next(f_data.researched) and true
+          have_unlock   = common_force.is_remote_unlocked and common_force.is_remote_unlocked(f, f_data)
+                        or (f_data.researched and next(f_data.researched) and true)
 
           f_data.enable_selectiontool = (have_unlock and have_players and true) or nil
           f_data.show_gui             = f_data.enable_selectiontool and true or nil
@@ -153,7 +154,8 @@ end
       f_data = f and f.valid and mod.force_data[f_name]
 
       if f_data then
-        unlocked = common_force.is_unlock_tech_researched(f_name, passon_flags) or nil
+        common_force.is_unlock_tech_researched(f_name, passon_flags)
+        unlocked = (common_force.is_remote_unlocked and common_force.is_remote_unlocked(f, f_data)) or nil
         common_force.get_force_vehicles(f_name, passon_flags)
 
         have_players = next(f.connected_players) and true

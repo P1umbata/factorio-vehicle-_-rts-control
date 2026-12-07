@@ -355,6 +355,7 @@ end
     init_table("formation_tasks")
     init_table("waypoint_markers")
     init_table("waypoint_networks")
+    init_table("player_patrol_remote_state")
 
     if SHORTWAVE then
       init_table("radio_channels")
@@ -373,12 +374,18 @@ end
     init_table("enable_optional_events")
     init_table("enable_optional_custom_inputs")
 
-    if not event then
-      helper.update_optional_events_list()
-    end
-
     AD.get_startup_settings()
     AD.get_global_settings()
+
+    if not event then
+      helper.update_optional_events_list()
+      for _, force in pairs(game.forces) do
+        if force and force.valid and next(force.players) then
+          AD_force.set_shortcut_available(force)
+        end
+      end
+    end
+
     if game and game.map_settings and game.map_settings.path_finder then
       game.map_settings.path_finder.general_entity_subsequent_collision_penalty = 40
     end
@@ -400,7 +407,7 @@ end
     end
 
     if not event then
-      AD_cleanup.cleanup_all_vehicle_lists({keep_gui = true, ignore_GCKI = true})
+      AD_cleanup.cleanup_all_vehicle_lists({keep_gui = true})
       if not (AD.is_vehicle_recolor_enabled and AD.is_vehicle_recolor_enabled()) and AD_vehicle and AD_vehicle.restore_all_orig_colors then
         AD_vehicle.restore_all_orig_colors()
       end
@@ -453,31 +460,26 @@ end
     if AD_path and AD_path.migrate_legacy_path_renderings then
       AD_path.migrate_legacy_path_renderings()
     end
+    if AD_path and AD_path.refresh_patrol_renderings then
+      AD_path.refresh_patrol_renderings(true)
+    end
 
     if AD_player and AD_player.purge_all_cursor_renderings then
       AD_player.purge_all_cursor_renderings()
     end
 
-    if event.mod_changes[GCKI_NAME] and not GCKI then
-      local UnminableVehicles = settings.global["unminable_vehicles_make_unminable"]
-      local unminable = (script.active_mods["unminable-vehicles"] and true) or
-                        (UnminableVehicles and UnminableVehicles.value)
-      local vehicles
-      for s, surface in pairs(game.surfaces) do
-        vehicles = surface.find_entities_filtered({type = AD.vehicle_types})
-        for v, vehicle in ipairs(vehicles) do
-          if not (vehicle.active and vehicle.operable and vehicle.minable) then
-            vehicle.active = true
-            vehicle.operable = true
-            vehicle.minable = not unminable
-          end
-        end
-      end
-
-      for s, state in pairs(mod.vehicles) do
-        state.GCKI_locked_by = nil
-        state.GCKI_owned_by = nil
-      end
+    
+    mod.GCKI_prototypes = nil
+    if mod.settings then
+      mod.settings.GCKI_keep_vehicles_on_force_change = nil
+    end
+    for _, state in pairs(mod.vehicles or AD.EMPTY_TAB) do
+      state.GCKI_locked_by = nil
+      state.GCKI_owned_by = nil
+    end
+    for _, p_data in pairs(mod.player_data or AD.EMPTY_TAB) do
+      p_data.nag_count = nil
+      p_data.render_color_GCKI = nil
     end
 
     do
@@ -515,33 +517,10 @@ end
   
   
   
-  local settings_other_mods = {
-    GCKI = {
-      ["GCKI-render_color"] = true,
-      ["GCKI-change-force_player-keeps-vehicles"] = true,
-    },
-  }
-
   common_events.on_runtime_mod_setting_changed = function(event)
 
-    local proceed
-    if AD.prefixed(event.setting, "autodrive-") then
-      proceed = true
-    else
-      for mod_name, mod_settings in pairs(settings_other_mods) do
-        if script.active_mods[mod_name] then
-          for s_name, s in pairs(mod_settings) do
-            if event.setting == s_name then
-              proceed = mod_name
-              break
-            end
-          end
-          if proceed then break end
-        end
-      end
-      if not proceed then
-        return
-      end
+    if not AD.prefixed(event.setting, "autodrive-") then
+      return
     end
 
     mod.settings = mod.settings or {}
@@ -599,11 +578,24 @@ end
             end
           end
         end
+        if event.setting == "autodrive-follow-path-require-remote" or event.setting == "autodrive-path-show" then
+          if AD_path and AD_path.refresh_follow_path_renderings then
+            AD_path.refresh_follow_path_renderings()
+          end
+        end
+        if event.setting == "autodrive-patrol-path-transparency-without-remote"
+          or event.setting == "autodrive-patrol-path-show"
+          or event.setting == "autodrive-patrol-path-color"
+          or event.setting == "autodrive-path-line-thickness" then
+          if AD_path and AD_path.refresh_patrol_renderings then
+            AD_path.refresh_patrol_renderings(true)
+          end
+        end
       end
     else
       if mod.settings.last_player_setting_changed ~= game.tick then
         AD_player.get_user_settings(event.player_index)
-        if event.setting == "autodrive-render-color" or event.setting == "GCKI-render_color" then
+        if event.setting == "autodrive-render-color" then
           AD_vehicle.set_render_text_color(event.player_index)
         end
         mod.settings.last_player_setting_changed = game.tick

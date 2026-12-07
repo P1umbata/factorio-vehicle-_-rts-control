@@ -310,7 +310,7 @@ return function(M)
         args.owner_caption = {
           '',
           (state.follow and followed_player) or
-          (state.follow_vehicle_id and ("[Свита #" .. tostring(state.follow_vehicle_id) .. "]")) or
+          (state.follow_vehicle_id and {tooltips..'escort_vehicle', tostring(state.follow_vehicle_id)}) or
           (vehicle_belongs_to and vehicle_belongs_to.name) or
           ''
         }
@@ -335,41 +335,18 @@ return function(M)
       args.enabled = false
       args.follow_switch_state = (state.follow == player.index) and 'right' or 'left'
 
-      if GCKI and state.GCKI_locked_by then
-        local locked_by_player = (state.GCKI_locked_by == player.index)
-        args.locked_icon = 'item/'..GCKI_KEY_NAME
-
-        if locked_by_player then
-          args.msg = {"AUTODRIVE-gui.locked", AD.loc_name(vehicle)}
-          args.unpublish_tooltip = locked_by_player and {
-            tooltips..'unpublish',
-            AD.loc_name(vehicle)
-          }
-        else
-          local locker = AD.ascertain_player(state.GCKI_locked_by)
-          locker = locker and locker.valid and locker.name or ''
-          args.msg = {"AUTODRIVE-gui.locked_by_other", AD.loc_name(vehicle), locker}
-          args.unpublish_tooltip = {
-            tooltips..'unpublish_forbidden',
-            AD.loc_name(vehicle),
-            locker
-          }
-        end
-        args.can_unpublish = locked_by_player
-      else
-        args.msg = {"AUTODRIVE-gui.inactive", AD.loc_name(vehicle)}
-        args.locked_icon = 'autodrive-inactive'
-        args.can_unpublish =  not (state.owner or state.follow or state.follow_vehicle_id) or
-                              owned_by_player or follows_player
-        args.unpublish_tooltip = args.can_unpublish and
-                                  {tooltips..'unpublish', AD.loc_name(vehicle)} or
+      args.msg = {"AUTODRIVE-gui.inactive", AD.loc_name(vehicle)}
+      args.locked_icon = 'autodrive-inactive'
+      args.can_unpublish =  not (state.owner or state.follow or state.follow_vehicle_id) or
+                            owned_by_player or follows_player
+      args.unpublish_tooltip = args.can_unpublish and
+                                {tooltips..'unpublish', AD.loc_name(vehicle)} or
                                   {
                                     tooltips..'unpublish_forbidden',
                                     AD.loc_name(vehicle),
                                     (state.follow and game.players[state.follow].name) or
                                     (state.owner and game.players[state.owner].name)
                                   }
-      end
     end
 
     args.has_activity = AD_vehicle.master_has_activity and AD_vehicle.master_has_activity(state or vehicle)
@@ -545,7 +522,7 @@ return function(M)
     
     create_table_header(vehicle_list, player, has_multi_planets)
 
-    local element, custom_name, v_id, v_locker, v_owner,
+    local element, custom_name, v_id, v_owner,
           player_is_owner_or_locker, player_named_vehicle, named_by,
           show_toggle_button, show_on_map, show_on_camera
 
@@ -562,7 +539,6 @@ return function(M)
 
       if actual_vehicle and actual_vehicle.valid and passes_filter then
         show_toggle_button = true
-        v_locker = state and state.GCKI_locked_by
         v_owner = state and state.owner
         named_by = mod.named_vehicles and mod.named_vehicles.by_id and mod.named_vehicles.by_id[v_id] and
                     mod.named_vehicles.by_id[v_id].named_by
@@ -570,7 +546,6 @@ return function(M)
                             (mod.named_vehicles and mod.named_vehicles.by_id and mod.named_vehicles.by_id[v_id] and
                               mod.named_vehicles.by_id[v_id].name)
         player_is_owner_or_locker = (v_owner == player.index) or
-                                    (v_locker == player.index) or
                                     (v_owner == nil)
         player_named_vehicle      = (named_by == player.index)
 
@@ -766,7 +741,7 @@ end
     if master_select_btn and master_select_btn.valid then
       local any_sel = false
       for _, v_state in pairs(mod.vehicles or {}) do
-        if v_state.selected and (v_state.owner == player.index or v_state.GCKI_owned_by == player.index or AD_vehicle.vehicle_owner(v_state) == player) then
+        if v_state.selected and (v_state.owner == player.index or AD_vehicle.vehicle_owner(v_state) == player) then
           any_sel = true
           break
         end

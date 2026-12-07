@@ -450,7 +450,6 @@ gui.gui_vehicle_unpublish = function(state, flags)
   local keep_camera = flags and flags.keep_camera
   local keep_map = flags and flags.keep_map
   local keep_color = flags and flags.keep_color
-  local ignore_GCKI = flags and flags.ignore_GCKI
   local dying = flags and flags.dying
 
   local pass_on_flags

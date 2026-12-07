@@ -11,13 +11,11 @@ require("scripts.cleanup.player_force")(cleanup)
 
 cleanup.cleanup_all_vehicle_lists = function(flags)
 
-  local ignore_GCKI = flags and flags.ignore_GCKI
   local keep_gui = flags and flags.keep_gui
 
   local pass_on_flags = {
     keep_gui = true,
     skip_event_check = true,
-    ignore_GCKI = ignore_GCKI,
   }
 
   local change_cnt, gui_forces = 0, {}
@@ -44,10 +42,6 @@ cleanup.cleanup_all_vehicle_lists = function(flags)
 
   
   c, f = cleanup.named_vehicles(pass_on_flags)
-  update()
-
-  
-  c, f = cleanup.GCKI_data(pass_on_flags)
   update()
 
   

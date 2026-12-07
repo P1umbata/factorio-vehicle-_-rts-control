@@ -4,7 +4,6 @@ return function(cleanup)
   
   cleanup.AD_vehicles = function(flags)
 
-    local ignore_GCKI = flags and flags.ignore_GCKI
     local keep_gui = flags and flags.keep_gui
 
     local cnt = 0
@@ -34,7 +33,6 @@ return function(cleanup)
           keep_color = true,
           keep_gui = true,
           removed_prototype = true,
-          ignore_GCKI = ignore_GCKI,
         })
         cnt = cnt + 1
       end
@@ -133,8 +131,6 @@ return function(cleanup)
       if vehicle and vehicle.valid then
         if AD_vehicle.is_autodrive_vehicle(vehicle) then
           keep = true
-        elseif GCKI and mod.GCKI_prototypes and mod.GCKI_prototypes[vehicle.name] then
-          keep = AD.remote_call(GCKI_NAME, "get_custom_name", vehicle, script.mod_name)
         end
       elseif v_data.not_available then
         keep = true
@@ -179,64 +175,5 @@ return function(cleanup)
     end
 
     return cnt
-  end
-
-  
-  
-  
-  cleanup.GCKI_data = function()
-
-    local proto_list = mod.GCKI_prototypes
-    local cnt = 0
-    local affected_forces = {}
-    local removed
-
-    if GCKI then
-      if proto_list then
-        local vehicle
-        for s, state in pairs(mod.vehicles) do
-          vehicle = state.entity
-          removed = false
-
-          if vehicle and vehicle.valid and not proto_list[vehicle.name] then
-            if state.GCKI_owned_by then
-              state.GCKI_owned_by = nil
-              removed = true
-            end
-            if state.GCKI_locked_by then
-              state.GCKI_locked_by = nil
-              removed = true
-            end
-            if removed then
-              cnt = cnt + 1
-              local f_name = (state.force and state.force.valid and state.force.name) or (state.entity and state.entity.valid and state.entity.force and state.entity.force.name)
-              if f_name then affected_forces[f_name] = true end
-            end
-          end
-        end
-      end
-    else
-      for s, state in pairs(mod.vehicles) do
-        removed = false
-        if state.GCKI_owned_by then
-          state.GCKI_owned_by = nil
-          removed = true
-        end
-        if state.GCKI_locked_by then
-          state.GCKI_locked_by = nil
-          removed = true
-        end
-        if removed then
-          cnt = cnt + 1
-          local f_name = (state.force and state.force.valid and state.force.name) or (state.entity and state.entity.valid and state.entity.force and state.entity.force.name)
-          if f_name then affected_forces[f_name] = true end
-        end
-      end
-      if proto_list then
-        mod.GCKI_prototypes = nil
-      end
-    end
-
-    return cnt, affected_forces
   end
 end

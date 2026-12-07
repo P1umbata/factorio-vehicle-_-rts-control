@@ -4,15 +4,12 @@ AD = require(string.format("__%s__/common", script.mod_name))
 
 
 AUTODRIVE_NAME = AD.modName
-GCKI_NAME = "GCKI"
 
 
 
 
 
 
-GCKI            = script.active_mods[GCKI_NAME] and true or false
-GCKI_KEY_NAME   = "GCKI_car-key"
 
 
 
@@ -164,11 +161,9 @@ AD_event_lists = {
     "on_entity_cloned",
   },
   unfilterable_vehicle_events = {
+    "on_entity_color_changed",
     
-    
-    not GCKI and "on_entity_color_changed" or nil,
-    
-    not GCKI and "on_entity_renamed" or nil,
+    "on_entity_renamed",
     "on_object_destroyed",
     "on_spider_command_completed",
     "on_equipment_inserted",
@@ -226,6 +221,7 @@ AD_event_lists = {
     "on_player_reverse_selected_area",
     "on_player_alt_reverse_selected_area",
     "on_player_start_selected_area",
+    "on_player_change_selected_area",
     "on_player_cancel_selected_area",
     "on_lua_shortcut",
   },
@@ -245,8 +241,6 @@ AD_event_lists = {
   },
 
   custom_events_other_mods = {
-    
-    GCKI and "on_vehicle_changed_force" or nil,
     
     script.active_mods["SpidertronWeaponSwitcher"] and
       "on_spidertron_switched" or nil,

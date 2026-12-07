@@ -2,31 +2,6 @@ return function(common_player)
   local settings_data = require("scripts.gui.vehicles.settings_data")
 
   
-  common_player.nag = function(player)
-
-    player = AD.ascertain_player(player)
-
-    if GCKI then
-      return
-    end
-
-    if not player.connected then
-      return
-    end
-
-    local p = player.index
-    local p_data = mod.player_data[p]
-
-    p_data.nag_count = p_data.nag_count or 0
-
-    if p_data.nag_count < 3 then
-      player.print({"AUTODRIVE-misc.no_GCKI"}, {r = 1, a=.1})
-      p_data.nag_count = p_data.nag_count + 1
-end
-
-  end
-
-  
   common_player.get_user_settings = function(player)
 
     player = AD.ascertain_player(player)
@@ -39,14 +14,7 @@ end
 
     ps.follow_proximity   = AD.get_setting_value(s["autodrive-follow-proximity"])
     ps.render_color_AD    = AD.get_setting_value(s["autodrive-render-color"])
-    ps.render_color_GCKI  = GCKI and AD.get_setting_value(s["GCKI-render_color"]) or nil
-
-    local color           = ps.render_color_GCKI or ps.render_color_AD
-    ps.render_color       = color
-
-    if GCKI and not AD.compare_colors(ps.render_color_AD, ps.render_color_GCKI) then
-      player.mod_settings["autodrive-render-color"].value = ps.render_color_GCKI
-    end
+    ps.render_color       = ps.render_color_AD
 
   end
 
@@ -62,12 +30,9 @@ end
     local force = player.force
     local f_data = mod.force_data and mod.force_data[player.force.name]
     local is_unlocked = (f_data and f_data.enable_selectiontool)
-    if not is_unlocked then
-      local tech = force.technologies["autodriving"] or force.technologies["nullius-autodriving"]
-      if tech and tech.researched then
-        if f_data then f_data.enable_selectiontool = true end
-        is_unlocked = true
-      end
+    if not is_unlocked and AD_force and AD_force.is_remote_unlocked and AD_force.is_remote_unlocked(force, f_data) then
+      if f_data then f_data.enable_selectiontool = true end
+      is_unlocked = true
     end
 
     if is_unlocked then
@@ -101,12 +66,15 @@ end
     if table_size(force.players) == 1 then
       AD_force.init_force_data(force)
     end
+    AD_force.set_shortcut_available(player)
+    if AD_custom_input and AD_custom_input.helper and AD_custom_input.helper.check_optional_events then
+      AD_custom_input.helper.check_optional_events()
+    end
 
     local f_data = mod.force_data and mod.force_data[force.name]
 
     common_player.get_user_settings(player)
     settings_data.migrate_player_settings(player)
-    common_player.nag(player)
     AD_gui.initialize_guis(player)
 
     local state
@@ -138,7 +106,7 @@ end
       end
 
       update = false
-      for k, key in pairs({ "follow", "owner", "GCKI_owned_by", "GCKI_locked_by" }) do
+      for k, key in pairs({ "follow", "owner" }) do
         if p == state[key] then
           state[key] = nil
           update = true

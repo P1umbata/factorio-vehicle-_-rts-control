@@ -326,15 +326,11 @@ common.tech_name_prefix = "autodriving"
 common.tech_name_pattern = common.tech_name_prefix.."-%s-tech"
 
 
-
 common.equipment_cat_names = {
   default   = "autodrive-sensors",
   no_ammo   = "autodrive-sensors-no-ammo",
   no_trunk  = "autodrive-sensors-no-trunk",
 }
-
-
-common.carkey_name = "GCKI_car-key"
 
 
 
@@ -499,16 +495,115 @@ if script then
   common.ZOOM_STEP = 0.05
 
   
-  
-  
-  
-  
-  
-  
-
-  
   common.name_offset = {x = 0, y = .5}
   common.selected_offset = {x = 0, y = 0}
+
+  
+  common.has_remote_control = function(player_or_index)
+    local player = common.ascertain_player(player_or_index)
+    if not (player and player.valid) then return false, nil end
+    if player.cursor_stack and player.cursor_stack.valid_for_read and common.is_remote_control(player.cursor_stack.name) then
+      return true, player.cursor_stack.name
+    elseif player.cursor_ghost then
+      local gname = player.cursor_ghost.name
+      if type(gname) == "table" then gname = gname.name end
+      if common.is_remote_control(gname) then
+        return true, gname
+      end
+    end
+    return false, nil
+  end
+
+  local function resolve_force_and_name(player_or_force)
+    if type(player_or_force) == "string" then
+      local f = game and game.forces and game.forces[player_or_force]
+      return f, player_or_force
+    elseif type(player_or_force) == "number" then
+      local pl = common.ascertain_player(player_or_force)
+      local f = pl and pl.valid and pl.force
+      return f, (f and f.valid and f.name or nil)
+    elseif type(player_or_force) == "userdata" or type(player_or_force) == "table" then
+      if player_or_force.valid then
+        if player_or_force.object_name == "LuaPlayer" or player_or_force.object_name == "LuaEntity" then
+          local f = player_or_force.force
+          return f, (f and f.valid and f.name or nil)
+        end
+        return player_or_force, player_or_force.name
+      end
+    end
+    return nil, nil
+  end
+
+  local function read_visual_setting_raw(visual_key, fallback)
+    if common.settings_data and common.settings_data.get_visual then
+      local val = common.settings_data.get_visual(visual_key, nil, fallback)
+      if val ~= nil then return val end
+    elseif mod and mod.settings and mod.settings[visual_key] ~= nil then
+      return mod.settings[visual_key]
+    end
+    return fallback
+  end
+
+  local function read_visual_setting(visual_key, fallback)
+    return read_visual_setting_raw(visual_key, fallback == true) == true
+  end
+
+  common.has_force_remote_control = function(player_or_force)
+    if type(player_or_force) == "number" or (type(player_or_force) == "userdata" and player_or_force.valid and player_or_force.object_name == "LuaPlayer") then
+      return common.has_remote_control(player_or_force) == true
+    end
+
+    local target_force = resolve_force_and_name(player_or_force)
+    if game and game.connected_players then
+      for _, pl in pairs(game.connected_players) do
+        if pl and pl.valid and common.has_remote_control(pl) then
+          if not target_force or pl.force == target_force or (pl.force and target_force and pl.force.is_friend and pl.force.is_friend(target_force)) then
+            return true
+          end
+        end
+      end
+    end
+    return false
+  end
+
+  
+  common.is_remote_visual_allowed = function(visual_key, player_or_force, default_require)
+    if not read_visual_setting(visual_key, default_require == true) then
+      return true
+    end
+    return common.has_force_remote_control(player_or_force)
+  end
+
+  
+  common.get_patrol_visual_alpha_mult = function(player_or_force)
+    if common.has_force_remote_control(player_or_force) then
+      return 1.0
+    end
+
+    local pct = tonumber(read_visual_setting_raw("patrol_path_transparency_without_remote", 70))
+    if pct == nil then
+      pct = 70
+    end
+    pct = math.max(0, math.min(100, pct))
+    return math.max(0.0, math.min(1.0, (100 - pct) / 100.0))
+  end
+
+  
+  common.premultiply_color = function(color, alpha_mult, default_alpha)
+    if not color then return nil end
+    local raw_a = (color.a ~= nil) and color.a or (default_alpha or 1.0)
+    local final_a = math.max(0.0, math.min(1.0, raw_a * (alpha_mult or 1.0)))
+    return {
+      r = (color.r or 1.0) * final_a,
+      g = (color.g or 1.0) * final_a,
+      b = (color.b or 1.0) * final_a,
+      a = final_a,
+    }
+  end
+
+  common.is_patrol_visual_allowed = function(player_or_force)
+    return common.get_patrol_visual_alpha_mult(player_or_force) > 0
+  end
 end
 
 
@@ -519,14 +614,10 @@ end
 
 
 
-common.get_startup_settings= function()
-
-  
-  
-  
-
-  
-
+common.get_startup_settings = function()
+  if not (mod and settings and settings.startup) then return end
+  mod.settings = mod.settings or {}
+  mod.settings.remote_without_research = (common.get_setting_value(settings.startup["autodrive-remote-without-research"]) == true)
 end
 
 
@@ -573,11 +664,18 @@ if script then
     s_name = "autodrive-path-show"
     gs.path_show = (common.get_setting_value(s[s_name]) == true)
 
+    s_name = "autodrive-follow-path-require-remote"
+    gs.follow_path_require_remote = (common.get_setting_value(s[s_name]) ~= false)
+
     s_name = "autodrive-path-color"
     gs.path_line_color = common.get_setting_value(s[s_name]) or {r = 0.15, g = 0.75, b = 0.30}
 
     s_name = "autodrive-patrol-path-show"
     gs.patrol_path_show = (common.get_setting_value(s[s_name]) == true)
+
+    s_name = "autodrive-patrol-path-transparency-without-remote"
+    local raw_patrol_pct = tonumber(common.get_setting_value(s[s_name]))
+    gs.patrol_path_transparency_without_remote = math.max(0, math.min(100, raw_patrol_pct ~= nil and raw_patrol_pct or 70))
 
     s_name = "autodrive-patrol-path-color"
     gs.patrol_path_color = common.get_setting_value(s[s_name]) or {r = 0.75, g = 0.25, b = 0.95}
@@ -625,14 +723,6 @@ if script then
 
     s_name = "autodrive-separation-enabled"
     gs.separation_enabled = (common.get_setting_value(s[s_name]) ~= false)
-
-    
-    
-    
-    
-    s_name = "GCKI-change-force_player-keeps-vehicles"
-    gs.GCKI_keep_vehicles_on_force_change = common.get_setting_value(s[s_name])
-
   end
 end
 

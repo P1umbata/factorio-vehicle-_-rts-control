@@ -5,8 +5,10 @@ local settings_data = require("scripts.gui.vehicles.settings_data")
 
 local SHAPES = {
   circle = require("scripts.vehicle_groups.shapes.circle"),
+  square = require("scripts.vehicle_groups.shapes.square"),
+  triangle = require("scripts.vehicle_groups.shapes.triangle"),
 }
-local SHAPE_ORDER = { "circle" }
+local SHAPE_ORDER = { "circle", "square", "triangle" }
 
 local Layout = {}
 
@@ -189,12 +191,23 @@ function Layout.calculate_group_metrics(selected_vehicles, target, options)
   start_center_y = start_center_y / #sorted_vehicles
 
   
-  local dir_x = target.x - start_center_x
-  local dir_y = target.y - start_center_y
-  local dir_len = math.sqrt(dir_x * dir_x + dir_y * dir_y)
-  
-  local unit_dir_x = (dir_len > 0.1) and (dir_x / dir_len) or 1.0
-  local unit_dir_y = (dir_len > 0.1) and (dir_y / dir_len) or 0.0
+  local unit_dir_x, unit_dir_y
+  local opt_dir = options and options.dir
+  if opt_dir and opt_dir.x and opt_dir.y then
+    local od_len = math.sqrt(opt_dir.x * opt_dir.x + opt_dir.y * opt_dir.y)
+    if od_len > 0.01 then
+      unit_dir_x = opt_dir.x / od_len
+      unit_dir_y = opt_dir.y / od_len
+    end
+  end
+  if not unit_dir_x then
+    local dir_x = target.x - start_center_x
+    local dir_y = target.y - start_center_y
+    local dir_len = math.sqrt(dir_x * dir_x + dir_y * dir_y)
+    
+    unit_dir_x = (dir_len > 0.1) and (dir_x / dir_len) or 1.0
+    unit_dir_y = (dir_len > 0.1) and (dir_y / dir_len) or 0.0
+  end
   local unit_dir = { x = unit_dir_x, y = unit_dir_y }
 
   
@@ -273,6 +286,46 @@ end
 
 function Layout.generate_ring_range(target, spacing, n_vehicles, from_ring, to_ring, shape_id, context)
   return Layout.generate_spots(target, spacing, n_vehicles, from_ring, to_ring, context, shape_id)
+end
+
+
+
+
+function Layout.get_geometric_slots(target, n_vehicles, spacing, shape_id, dir)
+  if not (target and n_vehicles and n_vehicles >= 1 and spacing) then
+    return {}
+  end
+
+  local slots = {}
+  local ctx = { dir = dir }
+  local bounds = Layout.get_search_bounds(n_vehicles, spacing, shape_id)
+  local base_layer = (bounds and (bounds.base_layer or bounds.base_ring)) or 1
+  local min_d_sq = (spacing - 1.0) ^ 2
+
+  local function append_filtered(spot_list)
+    for _, spot in ipairs(spot_list or {}) do
+      local is_ok = true
+      for _, chosen in ipairs(slots) do
+        local dx = spot.x - chosen.x
+        local dy = spot.y - chosen.y
+        if (dx * dx + dy * dy) < min_d_sq then
+          is_ok = false
+          break
+        end
+      end
+      if is_ok then
+        table.insert(slots, { x = spot.x, y = spot.y })
+        if #slots >= n_vehicles then break end
+      end
+    end
+  end
+
+  append_filtered(Layout.generate_spots(target, spacing, n_vehicles, 0, base_layer, ctx, shape_id))
+  if #slots < n_vehicles then
+    append_filtered(Layout.generate_spots(target, spacing, n_vehicles, base_layer + 1, base_layer + 2, ctx, shape_id))
+  end
+
+  return slots
 end
 
 

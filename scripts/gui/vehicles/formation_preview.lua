@@ -23,12 +23,20 @@ return function(M)
         width = 128,
         height = 128,
       })
-      surf.always_day = true
-      surf.daytime = 0
       surf.generate_with_lab_tiles = false
       surf.request_to_generate_chunks({0, 0}, 3)
       surf.force_generate_chunk_requests()
       needs_grid = true
+    end
+
+    if not surf.always_day then
+      surf.always_day = true
+    end
+    if surf.daytime ~= 0 then
+      surf.daytime = 0
+    end
+    if surf.show_clouds ~= false then
+      surf.show_clouds = false
     end
 
     if not mod.formation_preview_checker_v2 then

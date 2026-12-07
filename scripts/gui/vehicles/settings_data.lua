@@ -276,7 +276,9 @@ settings_data.get = function(category, key, player_or_index, vehicle_or_model, f
     local ms = mod.settings
     if category == "visuals" then
       if key == "path_show" and ms.path_show ~= nil then return ms.path_show end
+      if key == "follow_path_require_remote" and ms.follow_path_require_remote ~= nil then return ms.follow_path_require_remote end
       if key == "patrol_path_show" and ms.patrol_path_show ~= nil then return ms.patrol_path_show end
+      if key == "patrol_path_transparency_without_remote" and ms.patrol_path_transparency_without_remote ~= nil then return ms.patrol_path_transparency_without_remote end
       if key == "path_line_thickness" and ms.path_line_width ~= nil then return ms.path_line_width end
       if key == "show_status_ring" and ms.visual_show_status_ring ~= nil then return ms.visual_show_status_ring end
       if key == "show_stuck_arcs" and ms.visual_show_stuck_arcs ~= nil then return ms.visual_show_stuck_arcs end

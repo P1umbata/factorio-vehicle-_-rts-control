@@ -13,7 +13,7 @@ return function(common_path)
   
   
   
-  common_path.master_get_path_line_style = function(is_patrol, player)
+  common_path.master_get_path_line_style = function(is_patrol, player, force)
     local get_vis = function(key, fallback)
       if AD and AD.settings_data then
         return AD.settings_data.get_visual(key, player, fallback)
@@ -31,15 +31,29 @@ return function(common_path)
     if is_patrol then
       local show_patrol = get_vis("patrol_path_show", true)
       if not show_patrol then return nil end
+      local alpha_mult = (AD and AD.get_patrol_visual_alpha_mult) and AD.get_patrol_visual_alpha_mult(player or force) or 1.0
+      if alpha_mult <= 0 then
+        return nil
+      end
       local gs = mod.settings or {}
-      line_color = gs.patrol_path_color or {r = 0.75, g = 0.25, b = 0.95}
-      line_color = {r = line_color.r, g = line_color.g, b = line_color.b, a = line_color.a or 0.50}
+      local raw_color = gs.patrol_path_color or {r = 0.75, g = 0.25, b = 0.95}
+      if AD and AD.premultiply_color then
+        line_color = AD.premultiply_color(raw_color, alpha_mult, 0.50)
+      else
+        local alpha = (raw_color.a or 0.50) * alpha_mult
+        line_color = {r = raw_color.r * alpha, g = raw_color.g * alpha, b = raw_color.b * alpha, a = alpha}
+      end
     else
       local show_path = get_vis("path_show", true)
       if not show_path then return nil end
       local gs = mod.settings or {}
-      line_color = gs.path_line_color or {r = 0.15, g = 0.75, b = 0.30}
-      line_color = {r = line_color.r, g = line_color.g, b = line_color.b, a = line_color.a or 0.40}
+      local raw_color = gs.path_line_color or {r = 0.15, g = 0.75, b = 0.30}
+      if AD and AD.premultiply_color then
+        line_color = AD.premultiply_color(raw_color, 1.0, 0.40)
+      else
+        local alpha = raw_color.a or 0.40
+        line_color = {r = raw_color.r * alpha, g = raw_color.g * alpha, b = raw_color.b * alpha, a = alpha}
+      end
     end
 
     return line_color, line_width
@@ -74,7 +88,7 @@ return function(common_path)
     if not (surface and from and to and is_valid_force_id(force)) then return nil end
 
     options = options or {}
-    local line_color, line_width = common_path.master_get_path_line_style(is_patrol)
+    local line_color, line_width = common_path.master_get_path_line_style(is_patrol, options.player, force)
     local color = options.color or line_color
     if not color then return nil end
     local width = options.width or line_width or 2.0
@@ -148,13 +162,8 @@ return function(common_path)
     local skip_dot_for_wpt = is_clicked_waypoint and not options.dot_color
     if not options.skip_dot and not skip_dot_for_wpt then
       local dot_color = options.dot_color or color
-      if is_queue_wpt and not options.dot_color and type(dot_color) == "table" then
-        dot_color = {
-          r = dot_color.r,
-          g = dot_color.g,
-          b = dot_color.b,
-          a = math.max(0.85, dot_color.a or 0.85),
-        }
+      if options.dot_color and AD and AD.premultiply_color then
+        dot_color = AD.premultiply_color(options.dot_color, 1.0, 0.85)
       end
 
       game_dot = rendering.draw_circle({

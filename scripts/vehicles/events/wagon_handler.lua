@@ -44,7 +44,6 @@ return function(common_vehicle)
       keep_color = true,
       remove_camera = true,
       dont_tell_CustomColor = true,
-      ignore_GCKI = true,
     })
 
     
@@ -109,12 +108,7 @@ return function(common_vehicle)
 
       
       if (not v_data.custom_name) or table_size(v_data) > 1 then
-        if not GCKI then
-          v_data.GCKI_owned_by = nil
-          v_data.GCKI_locked_by = nil
-        end
-
-        local pass_on_flags = {ignore_GCKI = true, vehicle_unloaded = true}
+        local pass_on_flags = {vehicle_unloaded = true}
         common_vehicle.add_vehicle(v_data, pass_on_flags)
 
         if p_data then

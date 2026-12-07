@@ -346,14 +346,15 @@ return function(convoy)
     local is_loop = (event and (event.is_loop or event.is_ctrl or event.control)) and true or false
     local is_shift = (event and (event.is_shift or event.shift)) and true or false
 
-    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p })
+    local formation_dir = event and event.formation_dir
+    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p, dir = formation_dir })
 
     
     
     local destination_slots = convoy.calculate_destination_slots(selected_vehicles, target, metrics)
 
     if not is_loop and AD_player and AD_player.queue_convoy_formation_task then
-      AD_player.queue_convoy_formation_task(convoy_id, selected_vehicles, target, surface, p, player)
+      AD_player.queue_convoy_formation_task(convoy_id, selected_vehicles, target, surface, p, player, formation_dir)
     end
 
     local max_dest_radius = 0
@@ -396,6 +397,7 @@ return function(convoy)
       vehicles = vehicle_ids,
       target = target,
       dir_vec = dir_vec,
+      formation_dir = formation_dir,
       group_center = group_center,
       max_group_radius = max_group_radius,
       max_dest_radius = max_dest_radius,

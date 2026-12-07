@@ -310,12 +310,6 @@ return function(common_vehicle)
     }
     state = mod.vehicles[state.id]
 
-    if GCKI and mod.GCKI_prototypes and mod.GCKI_prototypes[vehicle.name] then
-      for k, v in pairs(common_vehicle.get_GCKI_locker_owner(vehicle)) do
-        state[k] = v
-      end
-    end
-
     common_vehicle.stop(state, flags)
 
     local keep_dummy = (flags and (flags.keep_dummy or flags.keep_passenger)) or (state and (state.follow ~= nil or state.follow_vehicle_id ~= nil))
@@ -366,7 +360,6 @@ return function(common_vehicle)
     local keep_camera           = flags and flags.keep_camera
     local keep_map              = flags and flags.keep_map
     local keep_custom_name      = flags and flags.keep_custom_name
-    local ignore_GCKI           = flags and flags.ignore_GCKI
     local dying                 = flags and flags.dying
     local dont_tell_CustomColor = flags and flags.dont_tell_CustomColor
 
@@ -432,7 +425,7 @@ return function(common_vehicle)
     end
 
     local vehicle = state.entity
-    common_vehicle.set_owner(state.id, nil, {ignore_GCKI = ignore_GCKI or dying})
+    common_vehicle.set_owner(state.id, nil)
 
     if vehicle and vehicle.valid then
       if vehicle.type == "car" then
@@ -450,7 +443,7 @@ return function(common_vehicle)
       end
 
       if not keep_color then
-        common_vehicle.reset_color(vehicle, {ignore_GCKI = ignore_GCKI})
+        common_vehicle.reset_color(vehicle)
       end
 
       if not (dying or dont_tell_CustomColor or vehicle.type ~= "car") then
@@ -501,7 +494,6 @@ return function(common_vehicle)
     local is_named = mod.named_vehicles.by_id and mod.named_vehicles.by_id[state.id]
     if is_named and not keep_custom_name then
       local passon_flags = {
-        ignore_GCKI = dying and common_vehicle.is_GCKI_vehicle(vehicle),
         keep_gui = true,
         dying = dying,
       }
@@ -513,7 +505,6 @@ return function(common_vehicle)
         keep_camera = keep_camera,
         keep_map = keep_map,
         keep_color = keep_color,
-        ignore_GCKI = ignore_GCKI,
         dying = dying
       })
     end

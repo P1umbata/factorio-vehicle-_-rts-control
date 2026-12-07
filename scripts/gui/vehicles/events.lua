@@ -485,7 +485,7 @@ return function(M)
       local f_func = player_vehicles.is_vehicle_matching_filters
       for v_id, v_state in pairs(mod.vehicles or {}) do
         if v_state.selected and (not f_func or f_func(v_state, p_data)) and
-           (v_state.owner == player.index or v_state.GCKI_owned_by == player.index or AD_vehicle.vehicle_owner(v_state) == player) then
+           (v_state.owner == player.index or AD_vehicle.vehicle_owner(v_state) == player) then
           any_selected = true
           break
         end
@@ -691,7 +691,7 @@ return function(M)
     local p_data = player and player.valid and mod.player_data[player.index]
     if AD.prefixed(element.name, col_names.select) or AD.prefixed(element.name, AD.gui_vehicles_prefix .. "sel_btn_") then
       local is_already_selected = state and state.selected and
-        (state.owner == player.index or state.GCKI_owned_by == player.index or AD_vehicle.vehicle_owner(state) == player)
+        (state.owner == player.index or AD_vehicle.vehicle_owner(state) == player)
 
       if is_already_selected then
         state.selected = nil
@@ -712,7 +712,7 @@ return function(M)
         local to_select = {vehicle}
         if event.shift then
           for _, v_s in pairs(mod.vehicles or {}) do
-            if v_s.selected and (v_s.owner == player.index or v_s.GCKI_owned_by == player.index or AD_vehicle.vehicle_owner(v_s) == player) then
+            if v_s.selected and (v_s.owner == player.index or AD_vehicle.vehicle_owner(v_s) == player) then
               if v_s.entity and v_s.entity.valid and v_s.entity ~= vehicle then
                 table.insert(to_select, v_s.entity)
               end

@@ -31,21 +31,34 @@ function Renderer.get_vehicle_reticle_radius(entity)
   return math.sqrt((w / 2)^2 + (h / 2)^2)
 end
 
+local function resolve_order_colors(color_game, color_chart)
+  local cfg_color = (mod.settings and mod.settings.visual_order_reticle_color)
+                 or { r = 0.15, g = 0.60, b = 0.30, a = 0.65 }
+  local raw_g = color_game or cfg_color
+  local g_col = (AD and AD.premultiply_color) and AD.premultiply_color(raw_g, 1.0, 0.65)
+             or { r = raw_g.r or 0.15, g = raw_g.g or 0.60, b = raw_g.b or 0.30, a = raw_g.a or 0.65 }
+  local c_col
+  if color_chart then
+    c_col = (AD and AD.premultiply_color) and AD.premultiply_color(color_chart, 1.0, 0.75) or color_chart
+  else
+    c_col = (AD and AD.premultiply_color) and AD.premultiply_color(raw_g, 1.15, 0.65)
+         or { r = g_col.r, g = g_col.g, b = g_col.b, a = math.min(1.0, (g_col.a or 0.65) * 1.15) }
+  end
+  return g_col, c_col
+end
+
 
 function Renderer.draw_formation_reticle(params)
   local target = params.target
   local surface = params.surface
   local radius = (params.vehicle and params.vehicle.valid and Renderer.get_vehicle_reticle_radius(params.vehicle)) or params.radius or 1.2
   local ttl = params.time_to_live or 60
-  local cfg_color = (mod.settings and mod.settings.visual_order_reticle_color) or
-                    {r = 0.15, g = 0.60, b = 0.30, a = 0.65}
-  local color_game = params.color_game or cfg_color
-  local color_chart = params.color_chart or {
-    r = color_game.r or 0.15,
-    g = color_game.g or 0.60,
-    b = color_game.b or 0.30,
-    a = math.min(1.0, (color_game.a or 0.65) * 1.2),
-  }
+  local color_game, color_chart
+  if params.color_game and params.color_chart then
+    color_game, color_chart = params.color_game, params.color_chart
+  else
+    color_game, color_chart = resolve_order_colors(params.color_game, params.color_chart)
+  end
   local store = params.store
 
   
@@ -71,6 +84,7 @@ function Renderer.draw_formation_reticle(params)
       angle = arc_span,
       target = target,
       surface = surface,
+      players = params.players,
       time_to_live = ttl,
       draw_on_ground = true,
     })
@@ -84,6 +98,7 @@ function Renderer.draw_formation_reticle(params)
       angle = arc_span,
       target = target,
       surface = surface,
+      players = params.players,
       time_to_live = ttl,
       render_mode = "chart",
     })
@@ -116,6 +131,49 @@ function Renderer.render_destination_preview(p, surface, departure_queue)
         store = mod.player_click_renderings[p],
       })
     end
+  end
+end
+
+function Renderer.clear_order_drag_arrow(p)
+  if not p then return end
+  if mod.player_drag_arrow_renders and mod.player_drag_arrow_renders[p] then
+    for _, obj in ipairs(mod.player_drag_arrow_renders[p]) do
+      if obj and obj.valid then
+        obj.destroy()
+      end
+    end
+    mod.player_drag_arrow_renders[p] = nil
+  end
+end
+
+function Renderer.render_order_drag_arrow(player, surface, start_pos, end_pos, formation_preview)
+  if not (player and player.valid and surface and surface.valid) then return end
+
+  local p = player.index
+  Renderer.clear_order_drag_arrow(p)
+
+  if not (formation_preview and formation_preview.slots) then return end
+
+  local color_game, color_chart = resolve_order_colors()
+  mod.player_drag_arrow_renders = mod.player_drag_arrow_renders or {}
+  local store = {}
+  mod.player_drag_arrow_renders[p] = store
+
+  local players_list = { player }
+  local ttl = 600
+  local radii = formation_preview.radii
+
+  for i, slot in ipairs(formation_preview.slots) do
+    Renderer.draw_formation_reticle({
+      target = slot,
+      surface = surface,
+      radius = (radii and radii[i]) or 1.2,
+      time_to_live = ttl,
+      color_game = color_game,
+      color_chart = color_chart,
+      players = players_list,
+      store = store,
+    })
   end
 end
 

@@ -127,6 +127,16 @@ function circle.generate_layer_range(target, spacing, n_vehicles, from_layer, to
   end
 
   local base_ring = circle.get_base_ring_count(n_vehicles)
+  local rem_on_base = (n_vehicles >= 19) and (n_vehicles - 1) or n_vehicles
+  for rr = 1, base_ring - 1 do
+    rem_on_base = rem_on_base - (rr * 6)
+  end
+
+  local dir = context and context.dir
+  local base_angle = 0
+  if dir and dir.x and dir.y and (dir.x ~= 0 or dir.y ~= 0) then
+    base_angle = math.atan2(dir.y, dir.x)
+  end
 
   
   if from_layer == 0 then
@@ -143,7 +153,7 @@ function circle.generate_layer_range(target, spacing, n_vehicles, from_layer, to
       local single_radius = circle.get_ring_radius(1, n_vehicles, spacing, base_ring)
       for i = 0, n_vehicles - 1 do
         
-        local angle = (i / n_vehicles) * 2 * math.pi
+        local angle = base_angle + (i / n_vehicles) * 2 * math.pi
         table.insert(spots, {
           x = target.x + math.cos(angle) * single_radius,
           y = target.y + math.sin(angle) * single_radius,
@@ -155,15 +165,32 @@ function circle.generate_layer_range(target, spacing, n_vehicles, from_layer, to
       
       local count_on_ring = r * 6
       local ring_radius = circle.get_ring_radius(r, n_vehicles, spacing, base_ring)
-      for s_idx = 0, count_on_ring - 1 do
-        
-        local angle = (s_idx / count_on_ring) * 2 * math.pi
+      local step = (2 * math.pi) / count_on_ring
+      local half = math.floor(count_on_ring / 2)
+      local use_half_shift = (r == base_ring and rem_on_base > 0 and rem_on_base < count_on_ring and (rem_on_base % 2) == 0)
+
+      local function add_ring_slot(offset_idx)
+        local angle = base_angle + offset_idx * step
         table.insert(spots, {
           x = target.x + math.cos(angle) * ring_radius,
           y = target.y + math.sin(angle) * ring_radius,
           ring = r,
           layer = r,
         })
+      end
+
+      if use_half_shift then
+        for k = 0, half - 1 do
+          add_ring_slot(k + 0.5)
+          add_ring_slot(-(k + 0.5))
+        end
+      else
+        add_ring_slot(0)
+        for k = 1, half - 1 do
+          add_ring_slot(k)
+          add_ring_slot(-k)
+        end
+        add_ring_slot(half)
       end
     end
   end

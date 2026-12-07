@@ -1,4 +1,33 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.75
+Date: 06. 12. 2026
+  Features:
+    - Added a patrol route transparency setting when the remote control is not held (0-100%, default 70%).
+  Bugfixes:
+    - Fixed alpha transparency handling across all mod color settings (routes, escort lines, order reticles, stuck gauge, obstacle scanners, and vehicle names) using premultiplied alpha without whitening.
+
+---------------------------------------------------------------------------------------------------
+Version: 2.1.74
+Date: 04. 12. 2026
+  Features:
+    - Added Square and Triangle formations, selectable in the Formations tab.
+    - Added formation direction selection when holding and dragging RMB with a live slot layout preview.
+    - Added a startup setting to unlock the remote control without researching the technology.
+  Changes:
+    - Disabled clouds and enabled permanent daylight on the formation preview surface.
+    - Removed obsolete GCKI mod integration and the redundant login notification.
+
+---------------------------------------------------------------------------------------------------
+Version: 2.1.73
+Date: 03. 12. 2026
+  Features:
+    - Added a setting to hide follow-mode route lines until the remote control is held in hand (enabled by default).
+  Changes:
+    - Updated mod dependencies: all companion modules are now marked as required without enforcing load order, and vehicle-loading-dock and quick-turret-priorities were added as recommendations.
+  Bugfixes:
+    - Fixed inconsistent convoy activation over long distances caused by an error in calculating the group's vertical center.
+
+---------------------------------------------------------------------------------------------------
 Version: 2.1.72
 Date: 02. 12. 2026
   Bugfixes:

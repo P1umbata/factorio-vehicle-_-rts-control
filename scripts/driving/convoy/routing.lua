@@ -558,7 +558,7 @@ return function(convoy)
         end
       end
       if convoy.calculate_destination_slots and #selected_vehicles > 0 then
-        dest_slots = convoy.calculate_destination_slots(selected_vehicles, convoy_data.target, nil, { p = convoy_data.player_index })
+        dest_slots = convoy.calculate_destination_slots(selected_vehicles, convoy_data.target, nil, { p = convoy_data.player_index, dir = convoy_data.formation_dir })
       else
         dest_slots = dest_slots or {}
       end

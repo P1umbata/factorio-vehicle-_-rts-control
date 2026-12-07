@@ -320,12 +320,6 @@ return function(common_vehicle)
   end
 
   
-  common_vehicle.is_GCKI_vehicle = function(vehicle)
-    local ret = vehicle and vehicle.valid and mod.GCKI_prototypes and mod.GCKI_prototypes[vehicle.name]
-    return ret
-  end
-
-  
   common_vehicle.is_car = function(state)
     local vehicle = state and state.entity
     local is_car = vehicle and vehicle.valid and (vehicle.type == "car")

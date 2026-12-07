@@ -36,12 +36,9 @@ return function(common_player)
     
     local f_data = player and player.valid and mod.force_data and mod.force_data[player.force.name]
     local is_unlocked = (f_data and f_data.enable_selectiontool)
-    if not is_unlocked and player and player.valid then
-      local tech = player.force.technologies["autodriving"] or player.force.technologies["nullius-autodriving"]
-      if tech and tech.researched then
-        if f_data then f_data.enable_selectiontool = true end
-        is_unlocked = true
-      end
+    if not is_unlocked and player and player.valid and AD_force and AD_force.is_remote_unlocked and AD_force.is_remote_unlocked(player.force, f_data) then
+      if f_data then f_data.enable_selectiontool = true end
+      is_unlocked = true
     end
 
     if not is_unlocked then
@@ -55,7 +52,7 @@ return function(common_player)
     end
 
     
-    local target = {
+    local target = event.target_override or {
       x = (event.area.left_top.x + event.area.right_bottom.x) / 2,
       y = (event.area.left_top.y + event.area.right_bottom.y) / 2
     }
@@ -626,7 +623,7 @@ return function(common_player)
       
       local any_in_patrol = false
       local patrol_can_continue = false
-      local PATROL_CHAIN_TIMEOUT = 600 
+      local PATROL_CHAIN_TIMEOUT = AD.PATROL_CHAIN_TIMEOUT or 600 
 
       for _, sv in ipairs(selected_vehicles) do
         local vst = sv.state
@@ -922,27 +919,11 @@ return function(common_player)
         local fam_vehicles = family_groups[fam_name]
         if #fam_vehicles > 0 then
           local use_convoy = false
-          local allow_spiders = get_cv("enable_spidertrons", false)
-          local allow_aircraft = get_cv("enable_aircraft", false)
-          local is_convoy_eligible = not ((fam_name == "spider" and not allow_spiders) or (fam_name == "flying" and not allow_aircraft))
-
-          if is_convoy_eligible and #fam_vehicles >= convoy_min_vehicles then
-            local cx, cy = 0, 0
-            for _, sv in ipairs(fam_vehicles) do
-              cx = cx + sv.vehicle.position.x
-              cy = cy + sv.vehicle.position.y
-            end
-            cx = cx / #fam_vehicles
-            local d = math.sqrt((target.x - cx)^2 + (target.y - cy)^2)
-            local convoy_min_dist = (is_shift or is_loop or is_queued) and 0 or get_cv("distance", 100)
-
-            if d > convoy_min_dist and AD_driving and AD_driving.convoy and AD_driving.convoy.init_convoy then
-              local convoy_started = AD_driving.convoy.init_convoy(
-                fam_vehicles, target, event, p, player, chunk_exists, chunk_pos, s, x, y
-              )
-              if convoy_started then
-                use_convoy = true
-              end
+          if AD_driving and AD_driving.convoy and AD_driving.convoy.init_convoy then
+            if AD_driving.convoy.init_convoy(
+              fam_vehicles, target, event, p, player, chunk_exists, chunk_pos, s, x, y
+            ) then
+              use_convoy = true
             end
           end
 

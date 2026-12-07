@@ -150,7 +150,15 @@ function Matcher.assign_goals(selected_vehicles, valid_slots, target)
     return departure_queue
   else
     
-    table.sort(valid_slots, function(a, b)
+    local sorted_slots = {}
+    for _, vs in ipairs(valid_slots) do
+      local s_proj = (vs.slot.x - target.x) * unit_dir_x + (vs.slot.y - target.y) * unit_dir_y
+      table.insert(sorted_slots, {
+        slot = vs.slot,
+        proj = s_proj,
+      })
+    end
+    table.sort(sorted_slots, function(a, b)
       return a.proj > b.proj
     end)
 
@@ -167,7 +175,7 @@ function Matcher.assign_goals(selected_vehicles, valid_slots, target)
       return a.proj > b.proj
     end)
 
-    local n_pairs = math.min(#sorted_vehicles, #valid_slots)
+    local n_pairs = math.min(#sorted_vehicles, #sorted_slots)
     local min_wave_veh = 8
     local max_wave_veh = 100
     local count_ratio = math.max(0, math.min(1.0, (n_pairs - min_wave_veh) / (max_wave_veh - min_wave_veh)))
@@ -209,8 +217,8 @@ function Matcher.assign_goals(selected_vehicles, valid_slots, target)
       if v_list and #v_list > 0 then
         local layer_pairs = {}
         for _, sv in ipairs(v_list) do
-          if slot_cursor <= #valid_slots then
-            local assigned_slot = valid_slots[slot_cursor].slot
+          if slot_cursor <= #sorted_slots then
+            local assigned_slot = sorted_slots[slot_cursor].slot
             sv.assigned_slot = assigned_slot
             table.insert(layer_pairs, {
               sv = sv,

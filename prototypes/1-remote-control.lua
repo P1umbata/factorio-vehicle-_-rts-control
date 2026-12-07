@@ -124,60 +124,54 @@ end
   
 
 
+local remote_without_research = settings and settings.startup
+  and settings.startup["autodrive-remote-without-research"]
+  and settings.startup["autodrive-remote-without-research"].value == true
 
-protos.tech = {
-  type = "technology",
-  name = "autodriving",
-  localised_name = {"technology-name.autodriving"},
-  localised_description = {"technology-description.autodriving"},
-  icon = AUTODRIVE_ICONPATH.."autodriving-tech.png",
-  icon_size = 128,
-  
-  
-    
-  
-  effects = {
-    {
-      type                = "nothing",
-      icon                = AUTODRIVE_ICONPATH.."control.png",
-      icon_size           = 64,
-      effect_description  = {"technology-description.autodriving-effect"},
+
+if not remote_without_research then
+  protos.tech = {
+    type = "technology",
+    name = "autodriving",
+    localised_name = {"technology-name.autodriving"},
+    localised_description = {"technology-description.autodriving"},
+    icon = AUTODRIVE_ICONPATH.."autodriving-tech.png",
+    icon_size = 128,
+    effects = {
+      {
+        type                = "nothing",
+        icon                = AUTODRIVE_ICONPATH.."control.png",
+        icon_size           = 64,
+        effect_description  = {"technology-description.autodriving-effect"},
+      },
     },
-  },
-  prerequisites = {
-    "automobilism",
-  },
-  unit = {
-    count = 100,
-    ingredients = {
-      {"automation-science-pack", 1},
-      {"logistic-science-pack", 1},
+    prerequisites = {
+      "automobilism",
     },
-    time = 30,
-  },
-  order = tech_order,
-}
-
-if NULLIUS then
-  
-  
-  protos.tech.name = "nullius-"..protos.tech.name
-
-  
-  
-  protos.tech.prerequisites =  { "nullius-personal-transportation-1" }
-
-  
-  
-  protos.tech.unit = {
-    count = 40,
-    ingredients = {
-      {"nullius-geology-pack", 1},
-      {"nullius-climatology-pack", 1},
-      {"nullius-mechanical-pack", 1},
+    unit = {
+      count = 100,
+      ingredients = {
+        {"automation-science-pack", 1},
+        {"logistic-science-pack", 1},
+      },
+      time = 30,
     },
-    time = 15
+    order = tech_order,
   }
+
+  if NULLIUS then
+    protos.tech.name = "nullius-"..protos.tech.name
+    protos.tech.prerequisites =  { "nullius-personal-transportation-1" }
+    protos.tech.unit = {
+      count = 40,
+      ingredients = {
+        {"nullius-geology-pack", 1},
+        {"nullius-climatology-pack", 1},
+        {"nullius-mechanical-pack", 1},
+      },
+      time = 15
+    }
+  end
 end
 
 
@@ -203,8 +197,8 @@ protos.shortcut = {
 
   associated_control_input = AD.custominput_name_remote_to_cursor,
   order                 = "b[personal-transport]-a[AD-remote-control]",
-  technology_to_unlock  = NULLIUS and "nullius-autodriving" or "autodriving",
-  unavailable_until_unlocked = true,
+  technology_to_unlock  = (not remote_without_research) and (NULLIUS and "nullius-autodriving" or "autodriving") or nil,
+  unavailable_until_unlocked = (not remote_without_research) or nil,
 }
 
 
@@ -218,7 +212,9 @@ end
 
 
 
-table.insert(AUTODRIVE_TECHS, protos.tech.name)
+if protos.tech then
+  table.insert(AUTODRIVE_TECHS, protos.tech.name)
+end
 
 
 

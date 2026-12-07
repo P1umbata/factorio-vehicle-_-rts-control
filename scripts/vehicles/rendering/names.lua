@@ -1,4 +1,12 @@
 return function(common_vehicle)
+  local function resolve_name_color(raw_color)
+    if not raw_color then return nil end
+    if AD and AD.premultiply_color then
+      return AD.premultiply_color(raw_color, 1.0, 1.0)
+    end
+    return raw_color
+  end
+
   
   
   
@@ -20,7 +28,7 @@ return function(common_vehicle)
             entity = vehicle,
             offset = {x = 0, y = .5},
           },
-          color = p_data.render_color,
+          color = resolve_name_color(p_data.render_color),
           alignment = "center",
           scale_with_zoom = false,
         })
@@ -48,9 +56,7 @@ return function(common_vehicle)
     local by_name = mod.named_vehicles.by_name
     local state = mod.vehicles[id]
 
-    local locked_or_owned = state and (state.GCKI_locked_by or state.GCKI_owned_by) and true or false
-    local player_is_owner = (locked_or_owned and state.GCKI_owned_by == p) or (state and state.owner == p)
-    local player_is_locker = (locked_or_owned and state.GCKI_locked_by == p)
+    local player_is_owner = state and state.owner == p
     local named_by = (by_id[id] and by_id[id].named_by) or
                       (new_name and by_name[new_name] and
                                     by_id[by_name[new_name]] and
@@ -59,11 +65,11 @@ return function(common_vehicle)
     local same_vehicle = (by_name[new_name] == id)
 
     if new_name and by_name[new_name] then
-      ret = (same_vehicle and (player_is_owner or player_is_locker or named_by_player))
+      ret = (same_vehicle and (player_is_owner or named_by_player))
     elseif id and by_id[id] then
       ret = named_by_player
     elseif state then
-      ret = not (locked_or_owned or state.owner) or player_is_owner or player_is_locker or named_by_player
+      ret = not state.owner or player_is_owner or named_by_player
     else
       ret = true
     end
@@ -127,7 +133,7 @@ return function(common_vehicle)
     do
       local render_object = AD.ascertain_rendering(by_id[v_id].render_text_id)
       if render_object and render_object.valid then
-        render_object.color = p_data.render_color
+        render_object.color = resolve_name_color(p_data.render_color)
         if render_object.text ~= new_name then
           render_object.text = new_name
           changed_rendering = true
@@ -141,16 +147,6 @@ return function(common_vehicle)
 
     if state then
       state.custom_name = new_name
-    end
-
-    if (changed_name or changed_rendering) and GCKI and mod_name ~= GCKI_NAME then
-      local pass_on = {
-        vehicle = vehicle,
-        player = player,
-        new_name = new_name,
-        render_text_id = by_id[v_id].render_text_id,
-      }
-      AD.remote_call(GCKI_NAME, "renamed_vehicle", pass_on, script.mod_name)
     end
 
     if vehicle.type == "spider-vehicle" then
@@ -174,7 +170,6 @@ return function(common_vehicle)
     flags, mod_name = AD.swap_args(flags, mod_name, type(flags) == "string")
 
     local keep_gui = flags and flags.keep_gui
-    local ignore_GCKI = flags and flags.ignore_GCKI
     local dying = flags and flags.dying
 
     local name, vehicle
@@ -193,10 +188,6 @@ return function(common_vehicle)
     if id and by_id[id] then
       vehicle = by_id[id].entity
       is_spider_vehicle = vehicle and vehicle.valid and (vehicle.type == "spider-vehicle")
-
-      if GCKI and mod_name ~= GCKI_NAME and not ignore_GCKI then
-        AD.remote_call(GCKI_NAME, "remove_custom_name", id, script.mod_name)
-      end
 
       local render_text = AD.ascertain_rendering(by_id[id].render_text_id)
       if render_text and render_text.valid then
@@ -232,7 +223,7 @@ return function(common_vehicle)
     local player = AD.ascertain_player(player_index)
     local p_data = player and player.valid and mod.player_data[player_index]
 
-    local new_color = p_data and p_data.render_color
+    local new_color = resolve_name_color(p_data and p_data.render_color)
     local old_color
 
     local named = mod.named_vehicles.by_id

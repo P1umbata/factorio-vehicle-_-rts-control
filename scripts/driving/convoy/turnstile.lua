@@ -287,7 +287,8 @@ return function(convoy)
       end
     end
 
-    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, data.target, { p = convoy_data.player_index })
+    convoy_data.formation_dir = data.event and data.event.formation_dir
+    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, data.target, { p = convoy_data.player_index, dir = convoy_data.formation_dir })
     local new_dest_slots = (convoy.calculate_destination_slots and convoy.calculate_destination_slots(selected_vehicles, data.target, metrics)) or {}
     if throat_fork and #new_dest_slots > 1 then
       table.sort(new_dest_slots, function(slot_a, slot_b)
@@ -305,7 +306,7 @@ return function(convoy)
     local form_task_id = "convoy_form_" .. tostring(convoy_data.id)
     local form_task_active = mod.formation_tasks and mod.formation_tasks[form_task_id]
     if not is_intermediate and not is_queue_active and not form_task_active and not convoy_data.formation_ready and AD_player and AD_player.queue_convoy_formation_task and convoy_data.surface and #selected_vehicles > 0 then
-      AD_player.queue_convoy_formation_task(convoy_data.id, selected_vehicles, data.target, convoy_data.surface, convoy_data.player_index, nil)
+      AD_player.queue_convoy_formation_task(convoy_data.id, selected_vehicles, data.target, convoy_data.surface, convoy_data.player_index, nil, convoy_data.formation_dir)
     end
     if not is_intermediate and not is_queue_active then
       local click_age = convoy_data.last_queue_click_tick and (game.tick - convoy_data.last_queue_click_tick) or 999

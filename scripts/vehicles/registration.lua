@@ -50,24 +50,6 @@ return function(common_vehicle)
   end
 
   
-  common_vehicle.get_GCKI_locker_owner = function(vehicle)
-
-    if not (common_vehicle.is_autodrive_vehicle(vehicle) and
-            common_vehicle.is_GCKI_vehicle(vehicle)) then
-      return
-    end
-
-    local ret = {}
-    ret.GCKI_locked_by = AD.remote_call(GCKI_NAME, "vehicle_locked_by", vehicle)
-    ret.GCKI_locked_by = ret.GCKI_locked_by and ret.GCKI_locked_by.index
-
-    ret.GCKI_owned_by = AD.remote_call(GCKI_NAME, "vehicle_owned_by", vehicle)
-    ret.GCKI_owned_by = ret.GCKI_owned_by and ret.GCKI_owned_by.index
-
-    return ret
-  end
-
-  
   common_vehicle.get_vehicle_active_player = function(vehicle)
     if not (vehicle and vehicle.valid) then return nil end
     local driver = vehicle.get_driver()
@@ -110,12 +92,10 @@ return function(common_vehicle)
   end
 
   
-  common_vehicle.set_owner = function(vehicle_or_id, owner, flags)
+  common_vehicle.set_owner = function(vehicle_or_id, owner)
 
     owner = AD.ascertain_player(owner)
     owner = owner and owner.valid and owner.index or nil
-
-    local ignore_GCKI = flags and flags.ignore_GCKI
 
     local state
     if type(vehicle_or_id) == "number" then
@@ -126,10 +106,6 @@ return function(common_vehicle)
 
     if state and state.owner ~= owner then
       state.owner = owner
-
-      if not ignore_GCKI and GCKI and common_vehicle.is_GCKI_vehicle(state.entity) then
-        AD.remote_call("GCKI", "set_Autodrive_owner", state.id, state.owner)
-      end
     end
 
   end
@@ -192,7 +168,6 @@ return function(common_vehicle)
 
     local keep_color = flags and flags.keep_color
     local dont_publish = flags and flags.dont_publish
-    local ignore_GCKI = flags and flags.ignore_GCKI
     local dont_tell_CustomColor = flags and flags.dont_tell_CustomColor
     local vehicle_unloaded = flags and flags.vehicle_unloaded
 
@@ -204,8 +179,6 @@ return function(common_vehicle)
     local channel           = vehicle_data.channel
     local leader            = vehicle_data.leader
     local owner             = vehicle_data.owner
-    local GCKI_locked_by    = vehicle_data.GCKI_locked_by
-    local GCKI_owned_by     = vehicle_data.GCKI_owned_by
     local selected          = vehicle_data.selected
     local follow            = vehicle_data.follow
     local follow_order      = vehicle_data.follow_order
@@ -250,21 +223,17 @@ return function(common_vehicle)
     if follow_order ~= nil then
       state.follow_order = (follow_order ~= false) and follow_order or nil
     end
-    state.GCKI_locked_by  = GCKI_locked_by
-    state.GCKI_owned_by   = GCKI_owned_by
     state.selected        = selected or state.selected
     state.occupants       = common_vehicle.get_occupants(vehicle)
 
-    common_vehicle.set_owner(vehicle, owner, {ignore_GCKI = ignore_GCKI})
+    common_vehicle.set_owner(vehicle, owner)
 
-    if not GCKI_locked_by then
-      state.leader = leader
-      if state.follow and state.follow ~= owner then
-        state.follow = nil
-      end
+    state.leader = leader
+    if state.follow and state.follow ~= owner then
+      state.follow = nil
     end
 
-    if selected and not GCKI_locked_by and not vehicle_unloaded and state.owner then
+    if selected and not vehicle_unloaded and state.owner then
       common_vehicle.add_vehicle_selected_rendering(state)
       state.selected = true
       common_vehicle.notify(state, {"AUTODRIVE-messages.selected"})

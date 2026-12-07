@@ -523,12 +523,13 @@ return function(common_player)
   
   
   
-  common_player.queue_convoy_formation_task = function(convoy_id, selected_vehicles, target, surface, p, player)
+  common_player.queue_convoy_formation_task = function(convoy_id, selected_vehicles, target, surface, p, player, formation_dir)
     if not (convoy_id and selected_vehicles and #selected_vehicles > 0 and target and surface) then return end
     local cdata = mod.active_convoys and mod.active_convoys[convoy_id]
     
     if cdata and cdata.is_patrol then return end
-    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p })
+    local dir_override = formation_dir or (cdata and cdata.formation_dir)
+    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p, dir = dir_override })
     if not metrics then return end
 
     local sorted_vehicles = metrics.sorted_vehicles
@@ -585,7 +586,7 @@ return function(common_player)
     target = adjust_target_for_water(surface, target, first_veh, mtype)
 
     
-    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p })
+    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p, dir = event and event.formation_dir })
     if not metrics then return end
 
     local sorted_vehicles = metrics.sorted_vehicles

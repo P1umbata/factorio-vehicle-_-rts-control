@@ -11,6 +11,13 @@ data:extend({
     setting_type = "startup",
     default_value = true,
   },
+  {
+    type = "bool-setting",
+    name = "autodrive-remote-without-research",
+    order = "[autodrive]-[0-startup]-b",
+    setting_type = "startup",
+    default_value = false,
+  },
 
   
   
@@ -139,10 +146,26 @@ data:extend({
   },
   {
     type = "bool-setting",
+    name = "autodrive-follow-path-require-remote",
+    order = "[autodrive]-[2-routes]-ab",
+    setting_type = "runtime-global",
+    default_value = true,
+  },
+  {
+    type = "bool-setting",
     name = "autodrive-patrol-path-show",
     order = "[autodrive]-[2-routes]-b",
     setting_type = "runtime-global",
     default_value = true,
+  },
+  {
+    type = "int-setting",
+    name = "autodrive-patrol-path-transparency-without-remote",
+    order = "[autodrive]-[2-routes]-ba",
+    setting_type = "runtime-global",
+    default_value = 70,
+    minimum_value = 0,
+    maximum_value = 100,
   },
   {
     type = "double-setting",

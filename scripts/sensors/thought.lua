@@ -452,6 +452,16 @@ end
 
 
 
+local function resolve_scanner_color(cfg_color, scale_alpha)
+  local c = cfg_color or {r = 1.0, g = 1.0, b = 1.0, a = 1.0}
+  local s = scale_alpha or 1.0
+  if AD and AD.premultiply_color then
+    return AD.premultiply_color(c, s, 1.0)
+  end
+  local a = math.max(0.0, math.min(1.0, (c.a ~= nil and c.a or 1.0) * s))
+  return {r = c.r * a, g = c.g * a, b = c.b * a, a = a}
+end
+
 thought_sensor.draw_rescue_scanner = function(vehicle, state, rings, angle_offsets, grid, best_cand, mode, scan_interval)
   if not (rendering and vehicle and vehicle.valid) then return end
 
@@ -467,15 +477,24 @@ thought_sensor.draw_rescue_scanner = function(vehicle, state, rings, angle_offse
     return
   end
 
-  local c_safe = get_visual_setting("visual_scanner_safe_color") or
-                 get_visual_setting("autodrive-visual-scanner-safe-color") or
-                 {r = 0.20, g = 0.65, b = 0.80}
-  local c_blocked = get_visual_setting("visual_scanner_blocked_color") or
-                    get_visual_setting("autodrive-visual-scanner-blocked-color") or
-                    {r = 0.75, g = 0.20, b = 0.20}
-  local c_target = get_visual_setting("visual_scanner_target_color") or
-                   get_visual_setting("autodrive-visual-scanner-target-color") or
-                   {r = 0.20, g = 0.85, b = 0.35}
+  local c_safe = resolve_scanner_color(
+    get_visual_setting("visual_scanner_safe_color") or
+    get_visual_setting("autodrive-visual-scanner-safe-color") or
+    {r = 0.20, g = 0.65, b = 0.80},
+    0.28
+  )
+  local c_blocked = resolve_scanner_color(
+    get_visual_setting("visual_scanner_blocked_color") or
+    get_visual_setting("autodrive-visual-scanner-blocked-color") or
+    {r = 0.75, g = 0.20, b = 0.20},
+    0.25
+  )
+  local raw_target = get_visual_setting("visual_scanner_target_color") or
+                     get_visual_setting("autodrive-visual-scanner-target-color") or
+                     {r = 0.20, g = 0.85, b = 0.35}
+  local c_target_ring = resolve_scanner_color(raw_target, 0.50)
+  local c_target_fill = resolve_scanner_color(raw_target, 0.28)
+  local c_target_line = resolve_scanner_color(raw_target, 0.40)
 
   local surface = vehicle.surface
   local pos = vehicle.position
@@ -491,7 +510,7 @@ thought_sensor.draw_rescue_scanner = function(vehicle, state, rings, angle_offse
           if show_blocked then
             
             local r_obj = rendering.draw_circle({
-              color = {r = c_blocked.r, g = c_blocked.g, b = c_blocked.b, a = 0.25},
+              color = c_blocked,
               radius = 0.12,
               filled = true,
               target = cell.pos,
@@ -505,7 +524,7 @@ thought_sensor.draw_rescue_scanner = function(vehicle, state, rings, angle_offse
           if show_safe then
             
             local r_obj = rendering.draw_circle({
-              color = {r = c_safe.r, g = c_safe.g, b = c_safe.b, a = 0.28},
+              color = c_safe,
               radius = 0.18,
               filled = true,
               target = cell.pos,
@@ -523,7 +542,7 @@ thought_sensor.draw_rescue_scanner = function(vehicle, state, rings, angle_offse
   
   if best_cand and show_target then
     local r_chosen_ring = rendering.draw_circle({
-      color = {r = c_target.r, g = c_target.g, b = c_target.b, a = 0.50},
+      color = c_target_ring,
       radius = 0.45,
       width = 2,
       filled = false,
@@ -533,7 +552,7 @@ thought_sensor.draw_rescue_scanner = function(vehicle, state, rings, angle_offse
       draw_on_ground = true,
     })
     local r_chosen_fill = rendering.draw_circle({
-      color = {r = c_target.r, g = c_target.g, b = c_target.b, a = 0.28},
+      color = c_target_fill,
       radius = 0.25,
       filled = true,
       target = best_cand,
@@ -542,7 +561,7 @@ thought_sensor.draw_rescue_scanner = function(vehicle, state, rings, angle_offse
       draw_on_ground = true,
     })
     local r_chosen_line = rendering.draw_line({
-      color = {r = c_target.r, g = c_target.g, b = c_target.b, a = 0.40},
+      color = c_target_line,
       width = 2,
       from = pos,
       to = best_cand,
@@ -590,15 +609,24 @@ thought_sensor.draw_radial_scanner = function(vehicle, state, center_pos, candid
     show_target = true
   end
 
-  local c_safe = get_visual_setting("visual_scanner_safe_color") or
-                 get_visual_setting("autodrive-visual-scanner-safe-color") or
-                 {r = 0.20, g = 0.65, b = 0.80}
-  local c_blocked = get_visual_setting("visual_scanner_blocked_color") or
-                    get_visual_setting("autodrive-visual-scanner-blocked-color") or
-                    {r = 0.75, g = 0.20, b = 0.20}
-  local c_target = get_visual_setting("visual_scanner_target_color") or
-                   get_visual_setting("autodrive-visual-scanner-target-color") or
-                   {r = 0.20, g = 0.85, b = 0.35}
+  local c_safe = resolve_scanner_color(
+    get_visual_setting("visual_scanner_safe_color") or
+    get_visual_setting("autodrive-visual-scanner-safe-color") or
+    {r = 0.20, g = 0.65, b = 0.80},
+    0.30
+  )
+  local c_blocked = resolve_scanner_color(
+    get_visual_setting("visual_scanner_blocked_color") or
+    get_visual_setting("autodrive-visual-scanner-blocked-color") or
+    {r = 0.75, g = 0.20, b = 0.20},
+    0.25
+  )
+  local raw_target = get_visual_setting("visual_scanner_target_color") or
+                     get_visual_setting("autodrive-visual-scanner-target-color") or
+                     {r = 0.20, g = 0.85, b = 0.35}
+  local c_target_ring = resolve_scanner_color(raw_target, 0.50)
+  local c_target_fill = resolve_scanner_color(raw_target, 0.28)
+  local c_target_line = resolve_scanner_color(raw_target, 0.40)
 
   local surface = vehicle.surface
   local new_renderings = {}
@@ -610,7 +638,7 @@ thought_sensor.draw_radial_scanner = function(vehicle, state, center_pos, candid
       if not cand.safe then
         if show_blocked then
           local r_obj = rendering.draw_circle({
-            color = {r = c_blocked.r, g = c_blocked.g, b = c_blocked.b, a = 0.25},
+            color = c_blocked,
             radius = 0.14,
             filled = true,
             target = cand.pos,
@@ -623,7 +651,7 @@ thought_sensor.draw_radial_scanner = function(vehicle, state, center_pos, candid
       else
         if show_safe then
           local r_obj = rendering.draw_circle({
-            color = {r = c_safe.r, g = c_safe.g, b = c_safe.b, a = 0.30},
+            color = c_safe,
             radius = 0.18,
             filled = true,
             target = cand.pos,
@@ -640,7 +668,7 @@ thought_sensor.draw_radial_scanner = function(vehicle, state, center_pos, candid
   
   if best_cand and show_target then
     local r_chosen_ring = rendering.draw_circle({
-      color = {r = c_target.r, g = c_target.g, b = c_target.b, a = 0.50},
+      color = c_target_ring,
       radius = 0.45,
       width = 2,
       filled = false,
@@ -650,7 +678,7 @@ thought_sensor.draw_radial_scanner = function(vehicle, state, center_pos, candid
       draw_on_ground = true,
     })
     local r_chosen_fill = rendering.draw_circle({
-      color = {r = c_target.r, g = c_target.g, b = c_target.b, a = 0.28},
+      color = c_target_fill,
       radius = 0.25,
       filled = true,
       target = best_cand,
@@ -659,7 +687,7 @@ thought_sensor.draw_radial_scanner = function(vehicle, state, center_pos, candid
       draw_on_ground = true,
     })
     local r_chosen_line = rendering.draw_line({
-      color = {r = c_target.r, g = c_target.g, b = c_target.b, a = 0.40},
+      color = c_target_line,
       width = 2,
       from = center_pos,
       to = best_cand,

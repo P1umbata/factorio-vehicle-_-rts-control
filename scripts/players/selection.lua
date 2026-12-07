@@ -41,29 +41,12 @@ return function(common_player)
       vehicles = {vehicles}
     end
 
-    local ourvehicles, ourvehicles_data = {}, {}
-    local GCKI_data, GCKI_owner, GCKI_locker
+    local ourvehicles = {}
     local state, id, add_it
 
     for v, vehicle in ipairs(vehicles) do
       id = vehicle.unit_number
       state = mod.vehicles[id]
-
-      if GCKI then
-        if state then
-          GCKI_data = { owner = state.GCKI_owned_by, locker = state.GCKI_locked_by}
-        elseif AD_vehicle.is_GCKI_vehicle(vehicle) then
-          GCKI_data = AD.remote_call(GCKI_NAME, "get_vehicle_data", vehicle)
-        else
-          GCKI_data = AD.EMPTY_TAB
-        end
-        GCKI_owner = AD.ascertain_player(GCKI_data.owner)
-        GCKI_owner = GCKI_owner and GCKI_owner.valid and GCKI_data.owner or nil
-        GCKI_locker = AD.ascertain_player(GCKI_data.locker)
-        GCKI_locker = GCKI_locker and GCKI_locker.valid and GCKI_data.locker or nil
-      else
-        GCKI_data = AD.EMPTY_TAB
-      end
 
       add_it = false
 
@@ -71,10 +54,6 @@ return function(common_player)
       if v_driver and v_driver.valid and v_driver.name and v_driver.name:find("%-_%-") then
         
         add_it = false
-      elseif GCKI_locker and GCKI_locker ~= player_index then
-        
-      elseif GCKI_owner and GCKI_owner ~= player_index then
-        
       elseif state and state.owner and state.owner ~= player_index then
         
       elseif state and state.follow and state.follow ~= player_index then
@@ -102,8 +81,6 @@ return function(common_player)
 
       if add_it then
         table.insert(ourvehicles, vehicle)
-        ourvehicles_data[id] = ourvehicles_data[id] or {}
-        ourvehicles_data[id].GCKI = next(GCKI_data) and table.deepcopy(GCKI_data)
       end
     end
 
@@ -140,11 +117,6 @@ return function(common_player)
         follow = cur_state and cur_state.follow,
         follow_order = cur_state and cur_state.follow_order,
       }
-      if ourvehicles_data and ourvehicles_data[v_id] and
-                              ourvehicles_data[v_id].GCKI then
-        pass_on.GCKI_locked_by = ourvehicles_data[v_id].GCKI.locker
-        pass_on.GCKI_owned_by = ourvehicles_data[v_id].GCKI.owner
-      end
       passon_flags = {
         dont_publish = true,
       }

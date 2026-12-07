@@ -1,10 +1,185 @@
+local Renderer = require("scripts.vehicle_groups.renderer")
+local Layout = require("scripts.vehicle_groups.layout")
+
 return function(common_player)
+  local ORDER_DRAG_MIN_DIST_SQ = 4.0 
+  local ORDER_DRAG_MIN_TICKS = 18    
+  AD.PATROL_CHAIN_TIMEOUT = AD.PATROL_CHAIN_TIMEOUT or 600 
+  common_player.ORDER_DRAG_MIN_DIST_SQ = ORDER_DRAG_MIN_DIST_SQ
+  common_player.ORDER_DRAG_MIN_TICKS = ORDER_DRAG_MIN_TICKS
+  
+  
+  
+  common_player.get_drag_preview_vehicles = function(player, surface)
+    if not (player and player.valid and surface and surface.valid) then return {} end
+
+    local p = player.index
+    local p_data = mod.player_data and mod.player_data[p]
+    local f_data = player.force and player.force.valid and mod.force_data and mod.force_data[player.force.name]
+    local p_char = player.character
+
+    local result = {}
+    local seen = {}
+
+    local function can_accept(ent, state)
+      if not (ent and ent.valid and ent.surface == surface) then return false end
+      if not AD_vehicle.has_fuel(ent) then return false end
+      if state then
+        if not AD_vehicle.vehicle_belongs_to_player(state, p) then return false end
+        local occupants = AD_vehicle.get_occupants(ent)
+        local is_driver = occupants and (occupants.driver == player or occupants.driver == p_char)
+        local is_passenger = occupants and (occupants.passenger == player or occupants.passenger == p_char)
+        if state.circuit_goal and not (is_driver or is_passenger) then return false end
+      elseif AD_vehicle.is_excluded_vehicle and AD_vehicle.is_excluded_vehicle(ent) then
+        return false
+      end
+      return true
+    end
+
+    local function add_vehicle(ent, state)
+      local uid = ent and ent.valid and ent.unit_number
+      if uid and not seen[uid] then
+        seen[uid] = true
+        table.insert(result, { vehicle = ent, state = state })
+      end
+    end
+
+    if p_data and p_data.last_selected_units and next(p_data.last_selected_units) then
+      for u_id, vehicle in pairs(p_data.last_selected_units) do
+        local st = mod.vehicles and mod.vehicles[u_id]
+        if can_accept(vehicle, st) then
+          add_vehicle(vehicle, st)
+        end
+      end
+    end
+
+    if f_data and f_data.vehicles then
+      for u_id, vehicle in pairs(f_data.vehicles) do
+        if not seen[u_id] then
+          local st = mod.vehicles and mod.vehicles[u_id]
+          if st and st.selected and can_accept(vehicle, st) then
+            add_vehicle(vehicle, st)
+          end
+        end
+      end
+    end
+
+    if #result == 0 then
+      local p_veh = player.vehicle or (player.physical_vehicle and player.physical_vehicle.valid and player.physical_vehicle)
+      if p_veh and p_veh.valid and p_veh.surface == surface and AD_vehicle.has_fuel(p_veh) then
+        local st = mod.vehicles and mod.vehicles[p_veh.unit_number]
+        add_vehicle(p_veh, st)
+      end
+    end
+
+    if #result == 0 and f_data and f_data.vehicles then
+      for u_id, vehicle in pairs(f_data.vehicles) do
+        local st = mod.vehicles and mod.vehicles[u_id]
+        if can_accept(vehicle, st) then
+          add_vehicle(vehicle, st)
+        end
+      end
+    end
+
+    return result
+  end
+
+  
+  
+  
+  common_player.is_active_loop_placement = function(vehicles, p, tick)
+    local cur_tick = tick or (game and game.tick) or 0
+    if mod.last_loop_patrol_tick and mod.last_loop_patrol_tick[p] == cur_tick then
+      return true
+    end
+    local timeout = AD.PATROL_CHAIN_TIMEOUT or 600
+    for _, sv in ipairs(vehicles or {}) do
+      local ent = sv.vehicle
+      local vst = sv.state or (ent and ent.valid and mod.vehicles and mod.vehicles[ent.unit_number])
+      if vst then
+        local cdata = vst.convoy_id and mod.active_convoys and mod.active_convoys[vst.convoy_id]
+        local is_pat = vst.is_patrol or (cdata and not cdata.is_follow_convoy and cdata.is_patrol)
+        if is_pat then
+          local is_fin = (cdata and (cdata.patrol_finalized or cdata.patrol_remote_released)) or vst.patrol_finalized or vst.patrol_remote_released
+          local last_click = (cdata and cdata.last_patrol_click_tick) or vst.last_patrol_click_tick or 0
+          if not is_fin and ((cur_tick - last_click) <= timeout) then
+            return true
+          end
+        end
+      end
+    end
+    return false
+  end
+
+  
+  
+  
+  common_player.clear_order_drag = function(player_index)
+    local p_data = mod.player_data and mod.player_data[player_index]
+    if p_data then
+      p_data.order_drag = nil
+    end
+    if Renderer and Renderer.clear_order_drag_arrow then
+      Renderer.clear_order_drag_arrow(player_index)
+    end
+  end
+
+  
+  
+  
+  common_player.update_order_drag_preview = function(player, p_data, cur_pos, surface, cur_tick)
+    if not (player and player.valid and p_data) then return end
+    local p = player.index
+    local drag = p_data.order_drag
+    if drag and mod.last_loop_patrol_tick and mod.last_loop_patrol_tick[p] == drag.start_tick then
+      common_player.clear_order_drag(p)
+      return
+    end
+    if not (drag and cur_pos and surface and surface.valid and drag.surface_index == surface.index) then
+      if Renderer and Renderer.clear_order_drag_arrow then
+        Renderer.clear_order_drag_arrow(p)
+      end
+      if drag then drag.preview_shown = nil end
+      return
+    end
+
+    drag.last_pos = { x = cur_pos.x, y = cur_pos.y }
+    local now_tick = cur_tick or game.tick
+    local elapsed = now_tick - (drag.start_tick or now_tick)
+    local dx = cur_pos.x - drag.start_pos.x
+    local dy = cur_pos.y - drag.start_pos.y
+    local dist_sq = dx * dx + dy * dy
+
+    if elapsed >= ORDER_DRAG_MIN_TICKS and dist_sq > ORDER_DRAG_MIN_DIST_SQ then
+      if Renderer and Renderer.render_order_drag_arrow then
+        local formation_preview = nil
+        if drag.n_vehicles and drag.n_vehicles >= 1 and drag.spacing and Layout and Layout.get_geometric_slots then
+          local dist = math.sqrt(dist_sq)
+          local unit_dir = { x = dx / dist, y = dy / dist }
+          local slots = Layout.get_geometric_slots(drag.start_pos, drag.n_vehicles, drag.spacing, drag.shape, unit_dir)
+          formation_preview = {
+            slots = slots,
+            radii = drag.radii,
+          }
+        end
+        Renderer.render_order_drag_arrow(player, surface, drag.start_pos, cur_pos, formation_preview)
+        drag.preview_shown = true
+      end
+    else
+      if drag.preview_shown and Renderer and Renderer.clear_order_drag_arrow then
+        Renderer.clear_order_drag_arrow(p)
+      end
+      drag.preview_shown = nil
+    end
+  end
+
   
   
   
   common_player.destroy_player_proxy = function(player_index)
     local p_data = mod.player_data and mod.player_data[player_index]
     if p_data then
+      p_data.is_selecting_area = nil
       if p_data.follow_highlight_ids then
         for _, rid in pairs(p_data.follow_highlight_ids) do
           if rid and rid.valid then rid.destroy() end
@@ -19,6 +194,7 @@ return function(common_player)
         AD_path.clear_hover_highlight(p_data)
       end
     end
+    common_player.clear_order_drag(player_index)
     if AD_vehicle and AD_vehicle.clear_escort_lines then
       AD_vehicle.clear_escort_lines(player_index)
     end
@@ -130,6 +306,14 @@ return function(common_player)
           if common_player.tick_selection_frames then
             common_player.tick_selection_frames(p)
           end
+          local p_data = mod.player_data and mod.player_data[p]
+          local drag = p_data and p_data.order_drag
+          if drag and not drag.preview_shown and drag.last_pos then
+            if (game.tick - (drag.start_tick or game.tick)) >= ORDER_DRAG_MIN_TICKS then
+              local surf = game.surfaces[drag.surface_index]
+              common_player.update_order_drag_preview(player, p_data, drag.last_pos, surf, game.tick)
+            end
+          end
           if (game.tick + p) % 3 == 0 and AD_path and AD_path.update_hover_highlight then
             AD_path.update_hover_highlight(player)
           end
@@ -176,19 +360,9 @@ return function(common_player)
     end
 
     
-    local has_remote = false
-    local remote_name = nil
-    if player.cursor_stack and player.cursor_stack.valid_for_read and AD.is_remote_control(player.cursor_stack.name) then
-      has_remote = true
-      remote_name = player.cursor_stack.name
-    elseif player.cursor_ghost then
-      local gname = player.cursor_ghost.name
-      if type(gname) == "table" then gname = gname.name end
-      if AD.is_remote_control(gname) then
-        has_remote = true
-        remote_name = gname
-      end
-    end
+    mod.player_patrol_remote_state = mod.player_patrol_remote_state or {}
+    local prev_patrol_remote = mod.player_patrol_remote_state[p]
+    local has_remote, remote_name = AD.has_remote_control(player)
 
     
     if has_remote then
@@ -244,6 +418,13 @@ return function(common_player)
       if common_player.clear_selection_frames then
         common_player.clear_selection_frames(p)
       end
+      if AD_path and AD_path.clear_hover_highlight then
+        AD_path.clear_hover_highlight(mod.player_data and mod.player_data[p])
+      end
+    end
+
+    if AD_path and AD_path.refresh_follow_path_renderings then
+      AD_path.refresh_follow_path_renderings()
     end
 
     
@@ -285,6 +466,13 @@ return function(common_player)
             end
           end
         end
+      end
+    end
+
+    if prev_patrol_remote ~= has_remote then
+      mod.player_patrol_remote_state[p] = has_remote
+      if AD_path and AD_path.refresh_patrol_renderings then
+        AD_path.refresh_patrol_renderings(true)
       end
     end
   end

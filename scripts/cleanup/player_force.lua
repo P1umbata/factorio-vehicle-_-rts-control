@@ -10,8 +10,7 @@ return function(cleanup)
 
     local function get_force(p)
       for s, state in pairs(mod.vehicles) do
-        if state.owner == p or state.follow == p or
-            state.GCKI_locked_by == p or state.GCKI_owned_by then
+        if state.owner == p or state.follow == p then
           return state.force and state.force.valid and state.force.name or nil
         end
       end

@@ -55,7 +55,7 @@ return function(common_path)
     local net = mod.waypoint_networks[network_id]
     if not net then
       local s_idx = (surface and surface.valid and surface.index) or 1
-      local f_name = (type(force) == "table" and force.name) or (type(force) == "string" and force) or "player"
+      local f_name = ((type(force) == "table" or type(force) == "userdata") and force.name) or (type(force) == "string" and force) or "player"
       net = {
         id = network_id,
         surface_index = s_idx,
@@ -163,6 +163,7 @@ return function(common_path)
     if not force_flag and has_active_network_owners(net, network_id, vehicle_id) then
       return false
     end
+    local destroyed_dot = false
     if net.nodes then
       
       local node_list = {}
@@ -174,6 +175,9 @@ return function(common_path)
         local node = item.node
         trigger_cleanup_hooks(network_id, node_id, node)
         if node.renders then
+          if node.renders.dot_game or node.renders.dot_chart then
+            destroyed_dot = true
+          end
           safe_destroy(node.renders.dot_game)
           safe_destroy(node.renders.dot_chart)
           safe_destroy(node.renders.line_game)
@@ -187,6 +191,13 @@ return function(common_path)
       end
     end
     mod.waypoint_networks[network_id] = nil
+
+    if destroyed_dot and next(mod.waypoint_networks) and common_path.master_refresh_network_visuals then
+      local drawn_dot_keys = {}
+      for rem_id in pairs(mod.waypoint_networks) do
+        common_path.master_refresh_network_visuals(rem_id, false, drawn_dot_keys)
+      end
+    end
 
     
     if mod.vehicles then
@@ -210,6 +221,86 @@ return function(common_path)
   
   
   
+  local function resolve_node_dot_color(is_p, custom_color, force_id)
+    local alpha_mult = (is_p and AD and AD.get_patrol_visual_alpha_mult) and AD.get_patrol_visual_alpha_mult(force_id) or 1.0
+
+    if custom_color then
+      if AD and AD.premultiply_color then
+        return AD.premultiply_color(custom_color, alpha_mult, 0.85)
+      end
+      local a = (custom_color.a or 0.85) * alpha_mult
+      return { r = custom_color.r * a, g = custom_color.g * a, b = custom_color.b * a, a = a }
+    end
+
+    if common_path.master_get_path_line_style then
+      local style_color = common_path.master_get_path_line_style(is_p, nil, force_id)
+      if style_color then
+        return style_color
+      end
+    end
+
+    local gs = (mod and mod.settings) or {}
+    local base = gs.patrol_path_color or { r = 0.75, g = 0.25, b = 0.95 }
+    if AD and AD.premultiply_color then
+      return AD.premultiply_color(base, alpha_mult, 0.85)
+    end
+    local a = (base.a or 0.85) * alpha_mult
+    return { r = base.r * a, g = base.g * a, b = base.b * a, a = a }
+  end
+
+  local function draw_node_dots(surf, f_name, pos, is_p, custom_color)
+    if not (surf and surf.valid and pos and pos.x and pos.y and is_p) then
+      return nil, nil
+    end
+    local color = resolve_node_dot_color(is_p, custom_color, f_name)
+    local dot_game = rendering.draw_circle({
+      surface = surf,
+      forces = { f_name },
+      color = color,
+      radius = 0.80,
+      filled = true,
+      target = { x = pos.x, y = pos.y },
+      draw_on_ground = true,
+      render_mode = "game",
+    })
+    local dot_chart = rendering.draw_circle({
+      surface = surf,
+      forces = { f_name },
+      color = color,
+      radius = 1.25,
+      filled = true,
+      target = { x = pos.x, y = pos.y },
+      draw_on_ground = true,
+      render_mode = "chart",
+    })
+    return dot_game, dot_chart
+  end
+
+  local function make_dot_pos_key(surface_index, x, y)
+    return tostring(surface_index or 1) .. ":" .. tostring(math.floor((x or 0) * 2 + 0.5)) .. ":" .. tostring(math.floor((y or 0) * 2 + 0.5))
+  end
+
+  local function has_existing_dot_near(surface_index, x, y, exclude_net_id)
+    if not (mod.waypoint_networks and x and y) then return false end
+    for nid, n in pairs(mod.waypoint_networks) do
+      if nid ~= exclude_net_id and type(n) == "table" and n.nodes then
+        for _, nd in pairs(n.nodes) do
+          if nd and nd.renders and nd.renders.dot_game and nd.renders.dot_game.valid then
+            local nd_surf = nd.surface_index or n.surface_index or 1
+            if nd_surf == (surface_index or 1) then
+              local dx = (nd.x or 0) - x
+              local dy = (nd.y or 0) - y
+              if (dx * dx + dy * dy) < 0.25 then
+                return true
+              end
+            end
+          end
+        end
+      end
+    end
+    return false
+  end
+
   common_path.master_create_node = function(network_id, surface, force, pos, next_node_id, options)
     if not (network_id and pos and pos.x and pos.y) then return nil end
     local net = common_path.master_get_or_create_network(network_id, surface, force)
@@ -243,7 +334,7 @@ return function(common_path)
     end
 
     local surf = surface or (net.surface_index and game.surfaces[net.surface_index])
-    local f_name = (type(force) == "table" and force.name) or (type(force) == "string" and force) or net.force_name or "player"
+    local f_name = ((type(force) == "table" or type(force) == "userdata") and force.name) or (type(force) == "string" and force) or net.force_name or "player"
 
     local is_p = true
     if options.is_patrol ~= nil then
@@ -255,34 +346,10 @@ return function(common_path)
     
     local dot_game = nil
     local dot_chart = nil
-    if surf and surf.valid and not options.skip_dot and is_p then
-      local color = options.color
-      if not color and common_path.master_get_path_line_style then
-        color = common_path.master_get_path_line_style(is_p)
-      end
-      color = color or { r = 0.75, g = 0.25, b = 0.95, a = 0.85 }
-
-      dot_game = rendering.draw_circle({
-        surface = surf,
-        forces = { f_name },
-        color = color,
-        radius = 0.80,
-        filled = true,
-        target = { x = pos.x, y = pos.y },
-        draw_on_ground = true,
-        render_mode = "game",
-      })
-
-      dot_chart = rendering.draw_circle({
-        surface = surf,
-        forces = { f_name },
-        color = color,
-        radius = 1.25,
-        filled = true,
-        target = { x = pos.x, y = pos.y },
-        draw_on_ground = true,
-        render_mode = "chart",
-      })
+    local allow_patrol_vis = (not is_p) or (not AD or not AD.is_patrol_visual_allowed) or AD.is_patrol_visual_allowed(f_name)
+    local s_idx_eff = (surf and surf.valid and surf.index) or net.surface_index or 1
+    if surf and surf.valid and not options.skip_dot and is_p and allow_patrol_vis and not has_existing_dot_near(s_idx_eff, pos.x, pos.y, nil) then
+      dot_game, dot_chart = draw_node_dots(surf, f_name, pos, is_p, options.color)
     end
 
     local node = {
@@ -303,6 +370,7 @@ return function(common_path)
       options = {
         is_patrol = is_p,
         persistent = is_p,
+        skip_dot = options.skip_dot,
         color = options.color,
         wait_seconds = (options and options.wait_seconds) or (pos and pos.wait_seconds),
       },
@@ -330,10 +398,13 @@ return function(common_path)
   
   
   
-  common_path.master_clear_node_edge_render = function(network_id, node_id)
+  common_path.master_clear_node_edge_render = function(network_id, node_id, keep_fallback_flag)
     local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
     local node = net and node_id and net.nodes and net.nodes[node_id]
     if not node then return false end
+    if not keep_fallback_flag then
+      node.has_fallback_edge = nil
+    end
     if node.renders and node.renders.edge_seg then
       if common_path.master_destroy_path_segment then
         common_path.master_destroy_path_segment(node.renders.edge_seg)
@@ -361,6 +432,7 @@ return function(common_path)
 
     from_node.next_node_id = to_id
     to_node.prev_node_id = from_id
+    from_node.has_fallback_edge = true
 
     local surf = game.surfaces[from_node.surface_index or net.surface_index]
     if surf and surf.valid and common_path.master_draw_path_segment then
@@ -388,6 +460,70 @@ return function(common_path)
   
   
   
+  common_path.master_refresh_network_visuals = function(network_id, force_hide, drawn_dot_keys)
+    local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
+    if not (net and net.nodes) then return end
+
+    local force_id = net.force_name or "player"
+    local allow_patrol_vis = (not force_hide) and ((not AD or not AD.is_patrol_visual_allowed) or AD.is_patrol_visual_allowed(force_id))
+    local surf = net.surface_index and game and game.surfaces and game.surfaces[net.surface_index]
+
+    for node_id, node in pairs(net.nodes) do
+      local is_p = (node.options and node.options.is_patrol) or (node.is_loop_waypoint == true)
+      if is_p then
+        node.renders = node.renders or {}
+        if not allow_patrol_vis then
+          safe_destroy(node.renders.dot_game)
+          safe_destroy(node.renders.dot_chart)
+          node.renders.dot_game = nil
+          node.renders.dot_chart = nil
+          common_path.master_clear_node_edge_render(network_id, node_id, true)
+        else
+          local node_surf = (node.surface_index and game and game.surfaces and game.surfaces[node.surface_index]) or surf
+          local f_name = node.force_name or force_id
+          if node_surf and node_surf.valid and not (node.options and node.options.skip_dot) then
+            local pos_key = drawn_dot_keys and make_dot_pos_key(node_surf.index, node.x, node.y)
+            if pos_key and drawn_dot_keys[pos_key] then
+              safe_destroy(node.renders.dot_game)
+              safe_destroy(node.renders.dot_chart)
+              node.renders.dot_game = nil
+              node.renders.dot_chart = nil
+            else
+              if pos_key then
+                drawn_dot_keys[pos_key] = true
+              end
+              local has_dot = (node.renders.dot_game and node.renders.dot_game.valid) or (node.renders.dot_chart and node.renders.dot_chart.valid)
+              if not has_dot then
+                safe_destroy(node.renders.dot_game)
+                safe_destroy(node.renders.dot_chart)
+                node.renders.dot_game, node.renders.dot_chart = draw_node_dots(
+                  node_surf, f_name, node, true, node.options and node.options.color
+                )
+              end
+            end
+          end
+
+          if node.has_fallback_edge and node.next_node_id and net.nodes[node.next_node_id] and node_surf and node_surf.valid and common_path.master_draw_path_segment then
+            local seg = node.renders.edge_seg
+            local seg_valid = seg and ((seg.game and seg.game.valid) or (seg.chart and seg.chart.valid))
+            if not seg_valid then
+              local to_node = net.nodes[node.next_node_id]
+              node.renders.edge_seg = common_path.master_draw_path_segment(
+                node_surf, f_name, { x = node.x, y = node.y }, { x = to_node.x, y = to_node.y }, true,
+                { skip_dot = true, color = node.options and node.options.color, ttl = 0 }
+              )
+            end
+          elseif not node.has_fallback_edge and node.renders.edge_seg then
+            common_path.master_clear_node_edge_render(network_id, node_id, false)
+          end
+        end
+      end
+    end
+  end
+
+  
+  
+  
   common_path.master_unlink_nodes = function(network_id, from_id)
     local net = mod.waypoint_networks and mod.waypoint_networks[network_id]
     if not (net and from_id and net.nodes[from_id]) then return false end
@@ -399,6 +535,7 @@ return function(common_path)
     end
 
     from_node.next_node_id = nil
+    from_node.has_fallback_edge = nil
     common_path.master_clear_node_edge_render(network_id, from_id)
 
     if to_id == net.first_node_id then
