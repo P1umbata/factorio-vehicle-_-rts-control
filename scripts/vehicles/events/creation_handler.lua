@@ -179,32 +179,129 @@ return function(common_vehicle)
         end
       end
 
+      new_state.turn_profile_cache = nil
+      new_state.landing_spot_check = nil
+      new_state.fuel_speed_dirty = true
+      new_state.fixed_lookahead_dirty = true
+
+      local has_active_path = (new_state.path and #new_state.path > 0)
       local is_flying = AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(new_entity)
+
+      local function pop_front_waypoint(st, vid)
+        local popped = table.remove(st.path, 1)
+        if popped and AD_path and AD_path.release_path_point then
+          AD_path.release_path_point(popped, vid)
+        end
+      end
+
+      local function restore_locked_goal_segment(st)
+        local g = st and st.goal
+        local gpos = g and (g.position or g)
+        if not (st and gpos and gpos.x and gpos.y) then return end
+        st.path = { { position = { x = gpos.x, y = gpos.y } } }
+        st.repath_after_tick = nil
+        if AD_path and AD_path.sync_path_renderings then
+          AD_path.sync_path_renderings(st)
+        end
+      end
+
       if is_flying then
         new_state.movement_type = "flying"
         new_state.is_flying = true
         new_state.is_taking_off = nil
-        if new_state.is_patrol then
-          reset_patrol_legs_for_reroute(new_state)
-        end
-        if new_state.goal and not new_state.arrived and AD_path and AD_path.request_path_flying then
-          AD_path.request_path_flying(new_state)
+
+        if has_active_path and new_state.goal and not new_state.arrived then
+          
+          if new_state.runway_end and #new_state.path > 1 then
+            local r_end = new_state.runway_end
+            local max_chk = math.min(4, #new_state.path - 1)
+            local trim_until = 0
+            for idx = 1, max_chk do
+              local pt = new_state.path[idx]
+              local ppos = pt and (pt.position or pt)
+              if ppos and math.abs(ppos.x - r_end.x) < 0.25 and math.abs(ppos.y - r_end.y) < 0.25 then
+                trim_until = idx
+                break
+              end
+            end
+            for _ = 1, trim_until do
+              pop_front_waypoint(new_state, new_id)
+            end
+          end
+          new_state.runway_end = nil
+          new_state.repath_after_tick = nil
+          if AD_path and AD_path.sync_path_renderings then
+            AD_path.sync_path_renderings(new_state)
+          end
+        else
+          new_state.runway_end = nil
+          if new_state.locked_airplane_route then
+            if new_state.goal and not new_state.arrived and not new_state.has_reached_final_segment then
+              restore_locked_goal_segment(new_state)
+            end
+          else
+            if new_state.is_patrol then
+              reset_patrol_legs_for_reroute(new_state)
+            end
+            if new_state.goal and not new_state.arrived and AD_path and AD_path.request_path_flying then
+              AD_path.request_path_flying(new_state)
+            end
+          end
         end
       else
-        new_state.movement_type = "ground"
+        new_state.movement_type = (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(new_entity)) or "ground"
         new_state.is_flying = false
-        if new_state.is_patrol then
-          reset_patrol_legs_for_reroute(new_state)
+        if not new_state.is_taking_off then
+          new_state.runway_end = nil
         end
-        if new_state.goal and not new_state.arrived then
-          if AD_path and AD_path.replace_vehicle_path then
-            AD_path.replace_vehicle_path(new_state, {})
-          else
-            new_state.path = nil
+
+        if has_active_path and new_state.goal and not new_state.arrived then
+          new_state.repath_after_tick = nil
+          
+          if not new_state.is_taking_off then
+            new_state.landing_start = nil
+            local vpos = new_entity.position
+            if vpos then
+              while #new_state.path > 1 do
+                local p1 = new_state.path[1] and (new_state.path[1].position or new_state.path[1])
+                local p2 = new_state.path[2] and (new_state.path[2].position or new_state.path[2])
+                if not (p1 and p2) then break end
+                local sx = p2.x - p1.x
+                local sy = p2.y - p1.y
+                local vx = vpos.x - p1.x
+                local vy = vpos.y - p1.y
+                local seg_sq = sx * sx + sy * sy
+                if seg_sq > 0.01 and (vx * sx + vy * sy) > 0 and (vx * vx + vy * vy) < seg_sq then
+                  pop_front_waypoint(new_state, new_id)
+                else
+                  break
+                end
+              end
+            end
           end
-          if AD_path and AD_path.request_path then
-            local bbox = AD_path.master_get_expanded_bounding_box and AD_path.master_get_expanded_bounding_box(new_entity, new_state)
-            AD_path.request_path(new_state, bbox)
+          if AD_path and AD_path.sync_path_renderings then
+            AD_path.sync_path_renderings(new_state)
+          end
+        else
+          if new_state.locked_airplane_route then
+            if new_state.goal and not new_state.arrived and not new_state.has_reached_final_segment then
+              restore_locked_goal_segment(new_state)
+            end
+          else
+            if new_state.is_patrol then
+              reset_patrol_legs_for_reroute(new_state)
+            end
+            if new_state.goal and not new_state.arrived and not new_state.has_reached_final_segment then
+              if AD_path and AD_path.replace_vehicle_path then
+                AD_path.replace_vehicle_path(new_state, {})
+              else
+                new_state.path = nil
+              end
+              if AD_path and AD_path.request_path then
+                local bbox = AD_path.master_get_expanded_bounding_box and AD_path.master_get_expanded_bounding_box(new_entity, new_state)
+                AD_path.request_path(new_state, bbox)
+              end
+            end
           end
         end
       end

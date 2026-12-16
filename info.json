@@ -1,8 +1,8 @@
 {
   "name": "vehicle-_-rts-control",
-  "version": "2.1.75",
+  "version": "2.1.76",
   "factorio_version": "2.1",
-  "title": "Vehicle -_- RTS Control (old AutoDrive Fixed)",
+  "title": "Vehicle -_- RTS Control",
   "author": "dorfl, Pi-C",
   "description": "[In development] All features are already available in AutoDrive Fixed (https://mods.factorio.com/mod/autodrive-fixed). A deep overhaul of the mod: smooth RTS controls, vehicle autopilot, smart convoy, and non-contact aura physics.",
   "dependencies": [
@@ -13,6 +13,7 @@
     "~ vehicle-_-tree-cleaver >= 2.1.0",
     "+ vehicle-loading-dock",
     "+ quick-turret-priorities",
+    "+ raven_mk2_fork",
     "! autodrive-fixed"
   ]
 }

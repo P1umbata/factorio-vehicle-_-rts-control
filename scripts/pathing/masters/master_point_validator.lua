@@ -39,7 +39,7 @@ return function(common_path)
     mtype = mtype or "ground"
 
     
-    if mtype == "flying" or (vehicle and vehicle.valid and AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle)) then
+    if mtype == "flying" or (not options.mtype and vehicle and vehicle.valid and AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle)) then
       return true
     end
 

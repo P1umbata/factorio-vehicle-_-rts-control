@@ -83,12 +83,15 @@ return function(common_path)
 
     local surf = surface or vehicle.surface
     local mtype = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle) or "ground"
+    local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state)
     local is_spider = state.is_spider or (mtype == "spider" or vehicle.type == "spider-vehicle")
-    local is_flying = AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle)
+    local is_flying = (AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle))
+                   or (pdata and pdata.is_airplane and (state.is_taking_off or (state.path and #state.path > 0)))
 
     local dest = { x = spot.x, y = spot.y }
     if common_path.sanitize_goal_for_type then
-      dest = common_path.sanitize_goal_for_type(mtype, surf, dest)
+      local sanitize_mtype = (pdata and pdata.is_airplane) and "flying" or mtype
+      dest = common_path.sanitize_goal_for_type(sanitize_mtype, surf, dest)
     end
     local from_pos = start_pos or (state.path and #state.path > 0 and state.path[#state.path].position) or vehicle.position
 

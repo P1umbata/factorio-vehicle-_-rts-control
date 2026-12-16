@@ -38,10 +38,12 @@ return function(common_path)
     end
 
     
-    local mtype = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle) or "ground"
+    local override_mtype = options and options.override_mtype
+    local mtype = override_mtype or (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
 
     
-    if mtype == "flying" or (AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle)) then
+    
+    if mtype == "flying" or (not override_mtype and AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle)) then
       return true
     end
 
@@ -62,8 +64,12 @@ return function(common_path)
     local c_box = metrics and metrics.collision_box
 
     
-    if avoid_rocks == nil then avoid_rocks = (auto_rocks ~= nil) and auto_rocks or (not is_spider and mtype ~= "water") end
-    if avoid_trees == nil then avoid_trees = (auto_trees ~= nil) and auto_trees or (not is_spider and mtype ~= "water") end
+    if avoid_rocks == nil then
+      avoid_rocks = (not override_mtype and auto_rocks ~= nil) and auto_rocks or (not is_spider and mtype ~= "water")
+    end
+    if avoid_trees == nil then
+      avoid_trees = (not override_mtype and auto_trees ~= nil) and auto_trees or (not is_spider and mtype ~= "water")
+    end
 
     
     local v_half_w, v_half_h
@@ -88,11 +94,21 @@ return function(common_path)
 
     
     local v_mask = metrics and metrics.collision_mask
-    local v_layers = metrics and metrics.mask_layers
+    local v_layers = (options and options.override_mask_layers) or (metrics and metrics.mask_layers)
     if not v_layers and vehicle and vehicle.valid then
       local v_proto = vehicle.prototype
       v_mask = v_proto and v_proto.collision_mask
       v_layers = v_mask and (v_mask.layers or v_mask)
+    end
+    if override_mtype == "amphibious" and v_layers then
+      
+      local amph_layers = {}
+      for layer_name, enabled in pairs(v_layers) do
+        if enabled and layer_name ~= "water_tile" and layer_name ~= "player" then
+          amph_layers[layer_name] = true
+        end
+      end
+      v_layers = amph_layers
     end
 
     
@@ -364,7 +380,7 @@ return function(common_path)
               avoid_trees = avoid_trees,
               avoid_rocks = avoid_rocks,
               ignore_vehicles = false,
-              v_mask_layers = v_mask and (v_mask.layers or v_mask)
+              v_mask_layers = v_layers
             }
 
             local first_obs = nil

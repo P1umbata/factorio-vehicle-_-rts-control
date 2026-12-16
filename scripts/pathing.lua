@@ -13,6 +13,7 @@ require("scripts.pathing.masters.master_waypoint_network")(common_path)
 
 
 require("scripts.pathing.route_smoothing")(common_path)
+require("scripts.pathing.dubins")(common_path)
 require("scripts.pathing.helpers")(common_path)
 require("scripts.pathing.radial_access")(common_path)
 require("scripts.pathing.chunks")(common_path)

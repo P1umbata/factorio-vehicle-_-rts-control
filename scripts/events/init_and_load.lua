@@ -519,6 +519,11 @@ end
   
   common_events.on_runtime_mod_setting_changed = function(event)
 
+    if event.setting == "raven2-liftoff-speed" then
+      mod.settings_generation = (mod.settings_generation or 0) + 1
+      return
+    end
+
     if not AD.prefixed(event.setting, "autodrive-") then
       return
     end

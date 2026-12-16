@@ -54,6 +54,211 @@ return function(driving)
   
   
   
+  local function clear_final_ring_state(state, vehicle)
+    if state then
+      state.active_ring_cap = nil
+      state.active_ring_hard_cap = nil
+      state.active_ring_r1 = nil
+      state.active_ring_r_core = nil
+      state.active_ring_overspeed = nil
+      state.in_final_docking_ring = nil
+      state.final_closest_range = nil
+      state.final_ring_ticks = nil
+      state.final_ring_had_motion = nil
+      state.steering_direction = nil
+      state.steering_needs_crawl = nil
+      state.is_turning_in_place = nil
+    end
+    if vehicle and driving.master_clear_spider_ring_stickers then
+      driving.master_clear_spider_ring_stickers(vehicle, state)
+    end
+  end
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  local function resolve_waypoint(container, wpt_id, fallback_idx, fallback_list)
+    
+    if not container then return nil end
+    
+    local net_id = (container.convoy_id and ("c_" .. tostring(container.convoy_id)))
+                or (container.id and ("v_" .. tostring(container.id)))
+    
+    if net_id and wpt_id and AD_path and AD_path.master_get_node then
+      local node = AD_path.master_get_node(net_id, wpt_id)
+      if node then return node end
+    end
+    
+    if wpt_id and AD_path and AD_path.get_waypoint_by_id then
+      local cur = AD_path.get_waypoint_by_id(container, wpt_id)
+      if cur then return cur end
+    end
+    
+    if wpt_id and container.waypoints_by_id and container.waypoints_by_id[wpt_id] then
+      return container.waypoints_by_id[wpt_id]
+    end
+    
+    if fallback_list and fallback_idx and fallback_list[fallback_idx] then
+      return fallback_list[fallback_idx]
+    end
+    return nil
+  end
+
+  
+  
+  
+  local function find_upcoming_wait_waypoint(state, vehicle, scan_limit)
+    if not (state and state.is_patrol and scan_limit and vehicle and vehicle.valid) then
+      return nil, nil
+    end
+
+    local waypoints = state.loop_waypoints or state.patrol_spots
+    local cdata = (state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys) and mod.active_convoys[state.convoy_id]
+    if cdata then
+      waypoints = cdata.patrol_targets or waypoints
+    end
+    local container = cdata or state
+
+    local path = state.path
+    if path and #path > 0 then
+      local v_pos = vehicle.position
+      local prev_x, prev_y = v_pos.x, v_pos.y
+      local cum_d = 0.0
+      for i = 1, #path do
+        local pt = path[i]
+        local pt_pos = pt and (pt.position or pt)
+        if pt_pos and pt_pos.x and pt_pos.y then
+          local dx = pt_pos.x - prev_x
+          local dy = pt_pos.y - prev_y
+          cum_d = cum_d + math.sqrt(dx * dx + dy * dy)
+          prev_x, prev_y = pt_pos.x, pt_pos.y
+          if cum_d > scan_limit then
+            break
+          end
+        end
+        if pt and (pt.is_loop_waypoint or pt.waypoint_id or pt.waypoint_idx or pt.target_idx) then
+          local cur_wpt = resolve_waypoint(container, pt.waypoint_id, pt.waypoint_idx or pt.target_idx or state.loop_index or 1, waypoints) or pt
+          if cur_wpt and cur_wpt.wait_seconds and cur_wpt.wait_seconds > 0 then
+            return cur_wpt, cum_d
+          end
+        end
+      end
+    end
+
+    local cur_wpt = resolve_waypoint(container, state.target_waypoint_id, state.loop_index or 1, waypoints)
+    if cur_wpt and cur_wpt.wait_seconds and cur_wpt.wait_seconds > 0 then
+      local straight_w = safe_distance(vehicle.position, cur_wpt) or 0
+      if straight_w <= scan_limit then
+        local d_w = driving.master_calculate_path_distance
+                and driving.master_calculate_path_distance(vehicle.position, path, cur_wpt, scan_limit)
+                 or straight_w
+        return cur_wpt, d_w
+      end
+    end
+
+    return nil, nil
+  end
+
+  
+  
+  
+  
+  local function update_flying_spider_braking_rings(state, vehicle, range)
+    local mtype = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle) or "ground"
+    if mtype ~= "flying" or state.is_taking_off then
+      clear_final_ring_state(state, vehicle)
+      return
+    end
+
+    local rings = driving.master_get_final_approach_rings and driving.master_get_final_approach_rings(vehicle, state, mtype)
+    if not rings then
+      clear_final_ring_state(state, vehicle)
+      return
+    end
+
+    local is_final_approach = (not state.is_patrol)
+                           and (not state.order_queue or #state.order_queue == 0)
+    local wait_target_wpt, dist_to_wait_wpt = find_upcoming_wait_waypoint(state, vehicle, rings.r1 + 6.0)
+    local is_approaching_wait_wpt = (wait_target_wpt ~= nil)
+    local effective_goal = (state.drive_mode == "convoy" and state.convoy_slot) or state.goal
+    local dist_to_goal = safe_distance(vehicle.position, effective_goal) or range
+
+    if (is_final_approach or is_approaching_wait_wpt) and (effective_goal or wait_target_wpt)
+       and (is_approaching_wait_wpt or dist_to_goal <= rings.r1) then
+      local target_pt = is_approaching_wait_wpt and wait_target_wpt or effective_goal
+      local dist_to_tgt = (is_approaching_wait_wpt and dist_to_wait_wpt)
+                       or (driving.master_calculate_path_distance and driving.master_calculate_path_distance(vehicle.position, state.path, target_pt, rings.r1))
+                       or dist_to_goal
+      local cur_spd = math.abs(vehicle.speed or 0)
+      local ring_cap, in_inner_ring, is_overspeed, ring_idx = driving.master_evaluate_ring_speed_cap(dist_to_tgt, cur_spd, rings)
+      if ring_idx and driving.master_apply_spider_ring_sticker then
+        state.active_ring_cap = ring_cap
+        state.active_ring_r1 = rings.r1
+        state.active_ring_r_core = rings.r_core
+        state.active_ring_overspeed = is_overspeed
+        state.in_final_docking_ring = in_inner_ring
+        driving.master_apply_spider_ring_sticker(vehicle, state, ring_idx)
+        return
+      end
+    end
+
+    clear_final_ring_state(state, vehicle)
+  end
+
+  
+  
+  
+  
+  local function is_landing_target_clear(state, vehicle, target_pt, pdata)
+    if not (vehicle and vehicle.valid and target_pt and target_pt.x and target_pt.y) then
+      return true
+    end
+    pdata = pdata or (AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state))
+    if not (pdata and pdata.is_airplane) then
+      return true
+    end
+    local mtype = pdata.mtype or (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
+    if mtype ~= "flying" or (state and state.is_taking_off) then
+      return true
+    end
+
+    local cache = state and state.landing_spot_check
+    if cache and cache.tick and (game.tick - cache.tick) < 20 and cache.x == target_pt.x and cache.y == target_pt.y then
+      return cache.valid
+    end
+
+    local is_clear = true
+    if vehicle.surface and vehicle.surface.valid and AD_path and AD_path.master_validate_point then
+      is_clear = AD_path.master_validate_point(vehicle.surface, target_pt, vehicle, state, {
+        mtype = "ground",
+        avoid_rocks = true,
+        avoid_trees = true,
+      })
+    end
+    if state then
+      state.landing_spot_check = {
+        x = target_pt.x,
+        y = target_pt.y,
+        tick = game.tick,
+        valid = is_clear,
+      }
+    end
+    return is_clear
+  end
+
+  
+  
+  
   
   
   
@@ -130,6 +335,7 @@ return function(driving)
       state.touch_push_ticks = nil
       state.expanded_pickup_until = nil
       state.pos_10s_check = nil
+      clear_final_ring_state(state)
       
       state.skip_direct_path = true
       if not state.is_spider then
@@ -160,8 +366,18 @@ return function(driving)
     local reached_end = state.has_reached_final_segment
     state.has_reached_final_segment = nil
     
+    
     if state.drive_mode ~= "convoy" and effective_goal and dist_to_goal > goal_radius and not reached_end then
+      if state.locked_airplane_route and effective_goal.x and effective_goal.y then
+        state.path = { { position = { x = effective_goal.x, y = effective_goal.y } } }
+        state.repath_after_tick = nil
+        if AD_path and AD_path.sync_path_renderings then
+          AD_path.sync_path_renderings(state)
+        end
+        return true
+      end
       state.path = nil
+      clear_final_ring_state(state)
       
       state.repath_after_tick = game.tick + 30
       if not state.is_spider then
@@ -211,16 +427,21 @@ return function(driving)
       state.shore_docking_grace_until = game.tick + 300 
       state.water_stuck = nil
       state.water_near_goal_since = nil
+      state.water_stopped_since = nil
       state.hot_aura_ticks = nil
       state.aura_override_ticks = nil
     end
     
+    clear_final_ring_state(state, vehicle)
+    local arrival_pt = effective_goal or state.goal or state.last_target_goal
+    local is_fly_over = (arrival_pt ~= nil) and (not is_landing_target_clear(state, vehicle, arrival_pt))
     state.last_target_goal = state.goal
     state.goal = nil
     state.is_driving = nil
     state.path = nil
     state.is_queue_order = nil
     state.last_queue_click_tick = nil
+    state.fly_over_arrival = is_fly_over or nil
 
     
     local is_spider = state.is_spider or (vehicle and vehicle.valid and vehicle.type == "spider-vehicle")
@@ -229,7 +450,14 @@ return function(driving)
     AD_vehicle.mark_stop_moving(vehicle)
     
     if not is_spider and vehicle and vehicle.valid and vehicle.type == "car" then
-      if driving.master_hold_vehicle_stop then
+      if is_fly_over then
+        if AD_vehicle and AD_vehicle.restore_base_friction then
+          AD_vehicle.restore_base_friction(vehicle, state)
+        end
+        if AD_vehicle and AD_vehicle.coast then
+          AD_vehicle.coast(state)
+        end
+      elseif driving.master_hold_vehicle_stop then
         driving.master_hold_vehicle_stop(state, vehicle, true)
       else
         AD_vehicle.stop(state)
@@ -247,7 +475,8 @@ return function(driving)
 
     if is_following_player then
       
-      state = AD_vehicle.reset_vehicle(state, {keep_passenger = true, keep_dummy = true, keep_follow = true}) or state
+      state = AD_vehicle.reset_vehicle(state, {keep_passenger = true, keep_dummy = true, keep_follow = true, skip_stop = is_fly_over or nil}) or state
+      state.fly_over_arrival = is_fly_over or nil
     elseif state.drive_mode == "convoy" then
       
       if state.is_patrol or (state.patrol_spots and #state.patrol_spots >= 2) then
@@ -271,7 +500,7 @@ return function(driving)
           state.land_not_before_tick = math.max(state.land_not_before_tick or 0, game.tick + 600)
         end
         
-        state = AD_vehicle.reset_vehicle(state) or state
+        state = AD_vehicle.reset_vehicle(state, is_fly_over and {skip_stop = true} or nil) or state
         state.convoy_id = nil
         state.convoy_status = nil
         state.convoy_leader = nil
@@ -301,9 +530,10 @@ return function(driving)
         state.goal = nil
         state.is_driving = false
         state.arrived = game.tick
+        state.fly_over_arrival = is_fly_over or nil
         state.cleanup_after_tick = game.tick + idle_ticks
         
-        if vehicle and vehicle.valid then
+        if not is_fly_over and vehicle and vehicle.valid then
           if driving.master_hold_vehicle_stop then
             driving.master_hold_vehicle_stop(state, vehicle, true)
           elseif not is_spider and vehicle.type == "car" then
@@ -327,6 +557,7 @@ return function(driving)
           vst.goal = nil
           vst.is_driving = false
           vst.arrived = game.tick
+          vst.fly_over_arrival = is_fly_over or nil
           vst.cleanup_after_tick = game.tick + idle_ticks
         end
       end
@@ -341,7 +572,7 @@ return function(driving)
         state.land_not_before_tick = math.max(state.land_not_before_tick or 0, game.tick + 600)
       end
       
-      if vehicle and vehicle.valid then
+      if not is_fly_over and vehicle and vehicle.valid then
         if driving.master_hold_vehicle_stop then
           driving.master_hold_vehicle_stop(state, vehicle, true)
         elseif not is_spider and vehicle.type == "car" then
@@ -349,54 +580,16 @@ return function(driving)
         end
       end
       
-      state = AD_vehicle.reset_vehicle(state) or state
+      state = AD_vehicle.reset_vehicle(state, is_fly_over and {skip_stop = true} or nil) or state
+      state.fly_over_arrival = is_fly_over or nil
       state.cleanup_after_tick = game.tick + idle_ticks
       if mod.vehicles and mod.vehicles[state.id] then
+        mod.vehicles[state.id].fly_over_arrival = is_fly_over or nil
         mod.vehicles[state.id].cleanup_after_tick = game.tick + idle_ticks
       end
     end
 
     return true
-  end
-
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  local function resolve_waypoint(container, wpt_id, fallback_idx, fallback_list)
-    
-    if not container then return nil end
-    
-    local net_id = (container.convoy_id and ("c_" .. tostring(container.convoy_id)))
-                or (container.id and ("v_" .. tostring(container.id)))
-    
-    if net_id and wpt_id and AD_path and AD_path.master_get_node then
-      local node = AD_path.master_get_node(net_id, wpt_id)
-      if node then return node end
-    end
-    
-    if wpt_id and AD_path and AD_path.get_waypoint_by_id then
-      local cur = AD_path.get_waypoint_by_id(container, wpt_id)
-      if cur then return cur end
-    end
-    
-    if wpt_id and container.waypoints_by_id and container.waypoints_by_id[wpt_id] then
-      return container.waypoints_by_id[wpt_id]
-    end
-    
-    if fallback_list and fallback_idx and fallback_list[fallback_idx] then
-      return fallback_list[fallback_idx]
-    end
-    return nil
   end
 
   
@@ -419,7 +612,10 @@ return function(driving)
   
   local function calculate_navigation_target_speed(state, vehicle, range)
     
-    if state.is_spider then return nil end
+    if state.is_spider then
+      update_flying_spider_braking_rings(state, vehicle, range)
+      return nil
+    end
 
     
     local speed_max = AD_vehicle.get_max_speed(vehicle) or 0
@@ -427,7 +623,7 @@ return function(driving)
     
     local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state)
     local mtype = (pdata and pdata.mtype) or (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
-    local is_airplane_takeoff = (state.is_taking_off or (vehicle.name and vehicle.name:find("raven2") ~= nil))
+    local is_airplane_takeoff = (state.is_taking_off == true)
     
     if mtype ~= "spider" and mtype ~= "flying" and not is_airplane_takeoff then
       local cap_tiles
@@ -554,88 +750,67 @@ return function(driving)
     local brake_scan_limit = fixed_lookahead and (fixed_lookahead + 6.0) or nil
 
     
-    local wait_target_wpt = nil
-    local dist_to_wait_wpt = nil
-    if state.is_patrol and brake_scan_limit then
-      local waypoints = state.loop_waypoints or state.patrol_spots
-      local cdata = (state.drive_mode == "convoy" and state.convoy_id and mod.active_convoys) and mod.active_convoys[state.convoy_id]
-      if cdata then
-        waypoints = cdata.patrol_targets or waypoints
-      end
-      local container = cdata or state
-
-      local path = state.path
-      if path and #path > 0 then
-        local v_pos = vehicle.position
-        local prev_x, prev_y = v_pos.x, v_pos.y
-        local cum_d = 0.0
-        for i = 1, #path do
-          local pt = path[i]
-          local pt_pos = pt and (pt.position or pt)
-          if pt_pos and pt_pos.x and pt_pos.y then
-            local dx = pt_pos.x - prev_x
-            local dy = pt_pos.y - prev_y
-            cum_d = cum_d + math.sqrt(dx * dx + dy * dy)
-            prev_x, prev_y = pt_pos.x, pt_pos.y
-            if cum_d > brake_scan_limit then
-              break
-            end
-          end
-          if pt and (pt.is_loop_waypoint or pt.waypoint_id or pt.waypoint_idx or pt.target_idx) then
-            local cur_wpt = resolve_waypoint(container, pt.waypoint_id, pt.waypoint_idx or pt.target_idx or state.loop_index or 1, waypoints) or pt
-            if cur_wpt and cur_wpt.wait_seconds and cur_wpt.wait_seconds > 0 then
-              wait_target_wpt = cur_wpt
-              dist_to_wait_wpt = cum_d
-              break
-            end
-          end
-        end
-      end
-
-      
-      if not wait_target_wpt then
-        local cur_wpt = resolve_waypoint(container, state.target_waypoint_id, state.loop_index or 1, waypoints)
-        if cur_wpt and cur_wpt.wait_seconds and cur_wpt.wait_seconds > 0 then
-          local straight_w = safe_distance(vehicle.position, cur_wpt) or 0
-          if straight_w <= brake_scan_limit then
-            wait_target_wpt = cur_wpt
-            dist_to_wait_wpt = driving.master_calculate_path_distance
-                           and driving.master_calculate_path_distance(vehicle.position, path, cur_wpt, brake_scan_limit)
-                            or straight_w
-          end
-        end
-      end
-    end
+    local wait_target_wpt, dist_to_wait_wpt = find_upcoming_wait_waypoint(state, vehicle, brake_scan_limit)
 
     
     local is_approaching_wait_wpt = (wait_target_wpt ~= nil)
     local is_actively_braking = false
+    local rings = (not state.is_taking_off and driving.master_get_final_approach_rings)
+                and driving.master_get_final_approach_rings(vehicle, state, mtype)
+                 or nil
+    local ring_horizon = math.max(brake_scan_limit or 0, (rings and rings.r1) or 0)
+
     
-    if not state.is_taking_off and brake_scan_limit and (is_final_approach or is_approaching_wait_wpt) and (effective_goal or wait_target_wpt) then
-      if is_approaching_wait_wpt or dist_to_goal <= brake_scan_limit then
-        local target_pt = is_approaching_wait_wpt and wait_target_wpt or effective_goal
+    if not state.is_taking_off and ring_horizon > 0 and (is_final_approach or is_approaching_wait_wpt) and (effective_goal or wait_target_wpt) then
+      local target_pt = is_approaching_wait_wpt and wait_target_wpt or effective_goal
+      local can_land_here = is_landing_target_clear(state, vehicle, target_pt, pdata)
+      if can_land_here and (is_approaching_wait_wpt or dist_to_goal <= ring_horizon) then
         local dist_to_tgt = (is_approaching_wait_wpt and dist_to_wait_wpt)
-                         or (driving.master_calculate_path_distance and driving.master_calculate_path_distance(vehicle.position, state.path, target_pt, brake_scan_limit))
+                         or (driving.master_calculate_path_distance and driving.master_calculate_path_distance(vehicle.position, state.path, target_pt, ring_horizon))
                          or dist_to_goal
         local cur_v_spd = math.abs(vehicle.speed or 0)
-        local is_raven = vehicle.name and (vehicle.name:find("raven2") ~= nil)
-        local target_end_spd = is_raven and ((settings and settings.global and settings.global["raven2-liftoff-speed"] and settings.global["raven2-liftoff-speed"].value / 215.0) or (50.0 / 215.0)) or 0.0
+        local target_end_spd = 0.0
         local v_decel, in_braking_zone = driving.master_calculate_deceleration_limit(vehicle, cur_v_spd, dist_to_tgt, target_end_spd, 0.0, state, fixed_lookahead)
-        if in_braking_zone and v_decel and (v_decel < speed or dist_to_tgt <= 3.0) then
+
+        local ring_cap, in_inner_ring, is_ring_overspeed, _, hard_cap = nil, false, false, nil, nil
+        if rings and driving.master_evaluate_ring_speed_cap then
+          ring_cap, in_inner_ring, is_ring_overspeed, _, hard_cap = driving.master_evaluate_ring_speed_cap(dist_to_tgt, cur_v_spd, rings)
+          state.active_ring_cap = ring_cap
+          state.active_ring_hard_cap = hard_cap
+          state.active_ring_r1 = rings.r1
+          state.active_ring_r_core = rings.r_core
+          state.active_ring_overspeed = is_ring_overspeed
+          state.in_final_docking_ring = in_inner_ring
+        else
+          clear_final_ring_state(state)
+        end
+
+        if in_braking_zone and v_decel and (v_decel < speed or dist_to_tgt <= 3.0 or in_inner_ring) then
           is_actively_braking = true
           state.dist_to_stop_target = dist_to_tgt
           
-          local min_floor = (mtype ~= "flying" and not is_raven) and (5.0 / 216.0) or target_end_spd
+          local min_floor = in_inner_ring and 0.0 or ((mtype ~= "flying") and (5.0 / 216.0) or target_end_spd)
           local arrival_limit = math.max(min_floor, v_decel)
+          if ring_cap then
+            arrival_limit = math.min(arrival_limit, ring_cap)
+          end
           speed = math.min(speed, arrival_limit)
+        elseif ring_cap then
+          state.dist_to_stop_target = dist_to_tgt
+          if is_ring_overspeed or in_inner_ring then
+            is_actively_braking = true
+          end
+          speed = math.min(speed, ring_cap)
         else
           state.dist_to_stop_target = nil
         end
       else
         state.dist_to_stop_target = nil
+        clear_final_ring_state(state)
       end
     else
       state.dist_to_stop_target = nil
+      clear_final_ring_state(state)
     end
 
     if state.is_cornering_braking then
@@ -656,11 +831,54 @@ return function(driving)
         local diff = (target_orient - vehicle.orientation + 0.5) % 1.0 - 0.5
         local abs_diff = math.abs(diff)
         
-        if mtype == "flying" then
+        
+        local is_air_or_amph_takeoff = (mtype == "flying") or (mtype == "amphibious" and state.is_taking_off == true)
+        if is_air_or_amph_takeoff then
+          local is_airplane_ent = (pdata and pdata.is_airplane) or (mtype == "amphibious" and state.is_taking_off == true)
+          local air_turn_min = is_airplane_ent
+            and ((AD_path and AD_path.get_airplane_min_turn_speed and AD_path.get_airplane_min_turn_speed())
+                 or math.max(0.28, ((settings and settings.global and settings.global["raven2-liftoff-speed"] and settings.global["raven2-liftoff-speed"].value / 215.0) or (50.0 / 215.0)) * 1.15))
+             or 0.15
           if abs_diff > 0.25 then
-            speed = math.min(speed, 0.15)
+            speed = math.min(speed, air_turn_min)
           elseif abs_diff > 0.125 then
-            speed = math.min(speed, 0.35)
+            speed = math.min(speed, math.max(air_turn_min, 0.35))
+          end
+
+          if mtype == "flying" and driving.master_get_turn_profile then
+            local DUBINS_ARC_SPEED_FACTOR = 0.65
+            local profile = driving.master_get_turn_profile(vehicle, state, nil, pdata)
+            local omega = profile and profile.turn_rate_rad or 0.0
+            if omega > 0.0 then
+              local cur_spd = math.abs(vehicle.speed or 0.0)
+              local wpt_node = state.path[1]
+              if wpt_node and wpt_node.is_dubins_arc and wpt_node.arc_radius then
+                local v_arc_cap = math.max(air_turn_min, wpt_node.arc_radius * omega * DUBINS_ARC_SPEED_FACTOR)
+                speed = math.min(speed, v_arc_cap)
+              elseif #state.path > 1 and driving.master_get_braking_distance and driving.master_calculate_deceleration_limit then
+                local brake_horizon = driving.master_get_braking_distance(vehicle, cur_spd, air_turn_min, state) + 8.0
+                local cum_dist = safe_distance(vehicle.position, wpt) or 0.0
+                local prev_pos = wpt
+                for i = 2, #state.path do
+                  local node = state.path[i]
+                  local npos = get_pos(node)
+                  if not (npos and prev_pos) then break end
+                  cum_dist = cum_dist + (safe_distance(prev_pos, npos) or 0.0)
+                  if cum_dist > brake_horizon then
+                    break
+                  end
+                  if node and node.is_dubins_arc and node.arc_radius then
+                    local v_arc_cap = math.max(air_turn_min, node.arc_radius * omega * DUBINS_ARC_SPEED_FACTOR)
+                    local v_decel, in_zone = driving.master_calculate_deceleration_limit(vehicle, cur_spd, cum_dist, v_arc_cap, 0.0, state, brake_horizon)
+                    if in_zone and v_decel then
+                      speed = math.min(speed, math.max(v_arc_cap, v_decel))
+                    end
+                    break
+                  end
+                  prev_pos = npos
+                end
+              end
+            end
           end
         else
           if abs_diff > 0.25 then
@@ -715,6 +933,7 @@ return function(driving)
     local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state)
     local mtype = (pdata and pdata.mtype) or (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
     local is_spider = state.is_spider or (pdata and pdata.is_spider) or (vehicle and vehicle.valid and vehicle.type == "spider-vehicle")
+    local water_dock_timed_out = false
     
     local approach_radius = 1.2
     if mtype == "flying" then
@@ -722,7 +941,8 @@ return function(driving)
       local mult = (AD_path and AD_path.FLYING_POINT_RADIUS_MULT) or 0.5
       if state.path and #state.path == 1 then
         
-        approach_radius = math.max(3.5, math.min(10.0, (vehicle.speed and math.abs(vehicle.speed) * 8.0) or 4.0))
+        local max_final_r = (state.locked_airplane_route and state.landing_start) and 5.5 or 10.0
+        approach_radius = math.max(3.5, math.min(max_final_r, (vehicle.speed and math.abs(vehicle.speed) * 8.0) or 4.0))
       else
         local cur_spd = (vehicle and vehicle.valid and vehicle.speed and math.abs(vehicle.speed)) or 0
         state.top_speed = math.max(state.top_speed or 0, cur_spd)
@@ -752,16 +972,24 @@ return function(driving)
       
       if dist_to_goal <= dock_radius then
         state.water_near_goal_since = state.water_near_goal_since or game.tick
-        local is_stopped = math.abs(vehicle.speed or 0) < 0.05
+        local is_stopped = math.abs(vehicle.speed or 0) < 0.012
+        if is_stopped then
+          state.water_stopped_since = state.water_stopped_since or game.tick
+        else
+          state.water_stopped_since = nil
+        end
         local elapsed = game.tick - state.water_near_goal_since
+        local stopped_elapsed = state.water_stopped_since and (game.tick - state.water_stopped_since) or 0
         
-        if (is_stopped and elapsed >= 20) or (elapsed >= 60) then
+        if (is_stopped and stopped_elapsed >= 25) or (elapsed >= 180) then
           approach_radius = dock_radius
+          water_dock_timed_out = true
         else
           approach_radius = (state.path and #state.path == 1) and ((is_follow or state.is_patrol) and 2.0 or 0.8) or 2.0
         end
       else
         state.water_near_goal_since = nil
+        state.water_stopped_since = nil
         approach_radius = (state.path and #state.path == 1) and ((is_follow or state.is_patrol) and 2.0 or 0.8) or 2.0
       end
     elseif state.path and #state.path == 1 then
@@ -831,19 +1059,14 @@ return function(driving)
 
     
     local is_overshot = false
+    local forward_dot = nil
     local max_overshot_dist = (mtype == "flying") and 10.0 or 4.0
     if (mtype == "ground" or mtype == "water") and state.sep and state.sep.tick == game.tick and math.abs(state.sep.bias or 0) > 0.02
        and state.path and #state.path > 1 then
       max_overshot_dist = 9.0
     end
-    if mtype == "flying" then
-      
-      if not state.closest_range or range < state.closest_range then
-        state.closest_range = range
-      elseif state.closest_range <= 8.0 and range > state.closest_range + 0.6 then
-        is_overshot = true
-      end
-    elseif not is_spider and range < max_overshot_dist and vehicle.orientation and wpt_pos and wpt_pos.x and vehicle.position then
+    local allow_spider_rings = is_spider and (mtype == "flying")
+    if (not is_spider or allow_spider_rings) and vehicle.orientation and wpt_pos and wpt_pos.x and vehicle.position then
       local rad = vehicle.orientation * 2 * math.pi
       local vx = math.sin(rad)
       local vy = -math.cos(rad)
@@ -854,21 +1077,79 @@ return function(driving)
       local dx = wpt_pos.x - vehicle.position.x
       local dy = wpt_pos.y - vehicle.position.y
       
-      local dot = dx * vx + dy * vy
+      forward_dot = dx * vx + dy * vy
+    end
+    local cur_speed = math.abs(vehicle.speed or 0)
+    local has_more_orders = state.order_queue and #state.order_queue > 0
+    local is_final_seg = (state.path and #state.path <= 1) and (not state.is_patrol) and (not has_more_orders)
+    local has_expanded_pickup = state.expanded_pickup_until and state.expanded_pickup_until > game.tick
+    local can_land_at_wpt = is_landing_target_clear(state, vehicle, wpt_pos, pdata)
+
+    if mtype == "flying" then
+      
+      if pdata and pdata.is_airplane and (is_final_seg or is_wait_wpt) and (can_land_at_wpt or (state.locked_airplane_route and state.landing_start)) then
+        state.closest_range = nil
+      elseif state.locked_airplane_route and state.landing_start and state.path and #state.path <= 2 then
+        state.closest_range = nil
+      elseif not state.closest_range or range < state.closest_range then
+        state.closest_range = range
+      elseif state.closest_range <= 8.0 and range > state.closest_range + 0.6 then
+        is_overshot = true
+      end
+    elseif not is_spider and range < max_overshot_dist and forward_dot ~= nil then
       local overshot_threshold = (state.path and #state.path <= 1 and range <= 2.5) and 0.0 or -0.3
       
-      if dot < overshot_threshold then
+      if forward_dot < overshot_threshold then
         is_overshot = true
       end
     end
 
     
     local should_advance = false
-    local cur_speed = math.abs(vehicle.speed or 0)
-    if is_wait_wpt then
+    local rings = ((not is_spider or allow_spider_rings) and not state.is_taking_off and can_land_at_wpt and driving.master_get_final_approach_rings)
+                and driving.master_get_final_approach_rings(vehicle, state, mtype)
+                 or nil
+    local use_final_ring_docking = (rings ~= nil) and (is_final_seg or is_wait_wpt) and (not has_expanded_pickup) and (not water_dock_timed_out)
+
+    if use_final_ring_docking then
+      if range <= rings.r3 then
+        state.final_ring_ticks = (state.final_ring_ticks or 0) + 1
+        if cur_speed > 0.015 then
+          state.final_ring_had_motion = true
+        end
+        if not state.final_closest_range or range < state.final_closest_range then
+          state.final_closest_range = range
+        end
+
+        local is_perigee = false
+        if cur_speed > 0.015 and state.final_ring_ticks >= 2 then
+          if (forward_dot ~= nil and forward_dot <= 0.0) or (state.final_closest_range and range > state.final_closest_range + 0.15) then
+            is_perigee = true
+          end
+        end
+
+        if is_wait_wpt then
+          if (range <= rings.r_core and cur_speed <= 0.05)
+             or (state.final_ring_had_motion and state.final_ring_ticks >= 5 and cur_speed <= 0.05)
+             or is_perigee then
+            should_advance = true
+          end
+        else
+          if (range <= rings.r_core)
+             or (state.final_ring_had_motion and state.final_ring_ticks >= 5 and cur_speed <= 0.015)
+             or is_perigee then
+            should_advance = true
+          end
+        end
+      else
+        state.final_closest_range = nil
+        state.final_ring_ticks = nil
+        state.final_ring_had_motion = nil
+      end
+    elseif is_wait_wpt then
       
       local spider_at_stop = is_spider and (range <= 2.0 or range <= approach_radius)
-      if ((cur_speed <= 0.05 or is_spider) and (range <= 2.5 or spider_at_stop)) or is_overshot then
+      if ((cur_speed <= 0.05 or is_spider) and (range <= 2.5 or spider_at_stop)) or (not can_land_at_wpt and range < approach_radius) or is_overshot then
         should_advance = true
       end
     else
@@ -883,15 +1164,21 @@ return function(driving)
       state.closest_range = nil
       state.dist_to_stop_target = nil
       
-      if state.path and #state.path <= 1 then
+      if (state.path and #state.path <= 1) or is_wait_wpt then
+        clear_final_ring_state(state, vehicle)
         state.water_near_goal_since = nil
-        state.has_reached_final_segment = true
-        if vehicle and vehicle.valid then
+        state.water_stopped_since = nil
+        if state.path and #state.path <= 1 then
+          state.has_reached_final_segment = true
+        end
+        if can_land_at_wpt and vehicle and vehicle.valid then
           if vehicle.type == "car" then
             vehicle.speed = 0
+            cur_speed = 0
           end
           if driving.master_hold_vehicle_stop then
             driving.master_hold_vehicle_stop(state, vehicle, true)
+            cur_speed = 0
           end
         end
       end
@@ -1081,62 +1368,13 @@ return function(driving)
   
   
   
-  
-  
-  
-  
-  
-  
-  
-  
   local function update_steering_orientation(state, vehicle, waypoint, range)
-    
     local target_pos = get_pos(waypoint) or waypoint
-    
     if not (target_pos and target_pos.x and target_pos.y and vehicle and vehicle.valid and vehicle.position) then
       return
     end
-
-    
-    local dx = target_pos.x - vehicle.position.x
-    local dy = target_pos.y - vehicle.position.y
-    
-    local target_orient = (math.atan2(dx, -dy) / (2 * math.pi)) % 1.0
-
-    
-    if state.is_spider then
-      vehicle.orientation = target_orient
-    else
-      
-      local sep = state.sep
-      if sep and sep.bias and sep.bias ~= 0 and sep.tick == game.tick then
-        target_orient = (target_orient + sep.bias) % 1.0
-      end
-      
-      local diff = (target_orient - vehicle.orientation + 0.5) % 1.0 - 0.5
-      
-      local max_turn_step = 0.04
-      local new_orient
-      if math.abs(diff) <= max_turn_step then
-        new_orient = target_orient
-      else
-        
-        new_orient = (vehicle.orientation + (diff > 0 and max_turn_step or -max_turn_step)) % 1.0
-      end
-      
-      local can_turn = driving.separation and driving.separation.can_turn_to
-      if can_turn and not can_turn(state, vehicle, new_orient) then
-        local half = (vehicle.orientation + (diff > 0 and 1 or -1) * math.min(math.abs(diff), max_turn_step) * 0.25) % 1.0
-        if can_turn(state, vehicle, half) then
-          vehicle.orientation = half
-          driving.separation.turned(state, half)
-        end
-      else
-        vehicle.orientation = new_orient
-        if driving.separation and driving.separation.turned then
-          driving.separation.turned(state, new_orient)
-        end
-      end
+    if driving.master_apply_steering then
+      driving.master_apply_steering(state, vehicle, target_pos)
     end
   end
 
@@ -1163,11 +1401,22 @@ return function(driving)
     local speed_max = (AD_vehicle and AD_vehicle.get_max_speed and AD_vehicle.get_max_speed(vehicle)) or 1.0 
 
     
+    local ring_clamped = false
+    if not state.is_taking_off and state.active_ring_cap and driving.master_clamp_ring_overspeed then
+      ring_clamped = driving.master_clamp_ring_overspeed(vehicle, state, state.active_ring_cap, state.active_ring_hard_cap)
+    end
+
     
     
-    local speed_floor = is_braking_to_stop and (5.0 / 216.0) or (10.0 / 216.0)
+    
+    local speed_floor = (state.in_final_docking_ring and not state.is_taking_off)
+                      and 0.0
+                       or (is_braking_to_stop and (5.0 / 216.0) or (10.0 / 216.0))
     if state.sep and state.sep.cap and state.sep.tick == game.tick then
       speed_floor = math.min(speed_floor, state.sep.cap)
+    end
+    if speed_max > 0 then
+      speed_floor = math.min(speed_floor, speed_max)
     end
     if target_speed and target_speed > 0 then
       target_speed = math.max(speed_floor, target_speed)
@@ -1180,7 +1429,7 @@ return function(driving)
     state.last_v_speed = cur_v_speed
 
     
-    if vehicle.riding_state and vehicle.riding_state.direction == defines.riding.direction.straight and (vehicle.riding_state.acceleration == defines.riding.acceleration.braking or vehicle.riding_state.acceleration == defines.riding.acceleration.reversing) then
+    if not ring_clamped and vehicle.riding_state and vehicle.riding_state.direction == defines.riding.direction.straight and (vehicle.riding_state.acceleration == defines.riding.acceleration.braking or vehicle.riding_state.acceleration == defines.riding.acceleration.reversing) then
       if prev_v_speed > cur_v_speed and cur_v_speed > 0.03 then
         local sample_decel = prev_v_speed - cur_v_speed
         if sample_decel >= 0.00015 and sample_decel <= 0.015 then
@@ -1202,47 +1451,74 @@ return function(driving)
     local should_stop_hard = (target_speed and target_speed <= 0.001)
     local dist = state.dist_to_stop_target
 
+    local steer_flags = (state.steering_direction ~= nil) and { direction = state.steering_direction } or nil
+    if state.is_turning_in_place then
+      state.driving_action = "stop"
+      driving.master_hold_vehicle_stop(state, vehicle, true, {
+        direction = state.steering_direction,
+        keep_steering = true,
+      })
+      return
+    end
+    if state.steering_needs_crawl and (not state.dist_to_stop_target or state.dist_to_stop_target > (state.active_ring_r_core or 0.5)) then
+      target_speed = math.max(target_speed or 0.0, 0.05)
+    end
+
+    local is_grounded_airplane = (pdata and pdata.is_airplane) and (mtype ~= "flying") and (not state.is_taking_off)
+    local upper_tol = is_grounded_airplane
+                  and 0.005
+                   or ((target_speed and target_speed < (speed_max - 0.01)) and 0.01 or 0.05)
+
     if is_braking_to_stop then
       
-      if (cur_v_speed <= 0.025 and dist and dist <= 1.0) or (cur_v_speed <= 0.01 and target_speed and target_speed <= 0.01) then
+      local r_core_stop = state.active_ring_r_core or 1.0
+      local should_hold_stop = false
+      if state.in_final_docking_ring and not state.is_taking_off then
+        should_hold_stop = (dist and dist <= r_core_stop and cur_v_speed <= 0.025)
+                        or (cur_v_speed <= 0.005 and target_speed and target_speed <= 0.005)
+      else
+        should_hold_stop = (cur_v_speed <= 0.025 and dist and dist <= 1.0)
+                        or (cur_v_speed <= 0.01 and target_speed and target_speed <= 0.01)
+      end
+      if should_hold_stop and not state.steering_needs_crawl then
         state.driving_action = "stop"
         driving.master_hold_vehicle_stop(state, vehicle, true)
       elseif cur_v_speed > (target_speed or 0) then
         state.driving_action = "brake"
-        driving.master_brake_to_speed(state, vehicle, target_speed, dist, false)
+        driving.master_brake_to_speed(state, vehicle, target_speed, dist, false, steer_flags)
       elseif cur_v_speed < (target_speed or 0) - 0.01 then
         state.driving_action = "accelerate"
-        AD_vehicle.accelerate(state)
+        AD_vehicle.accelerate(state, steer_flags)
         if mtype == "flying" and driving.master_restore_flying_friction then
           driving.master_restore_flying_friction(vehicle, state, pdata)
         end
       else
         state.driving_action = "coast"
-        AD_vehicle.coast(state)
+        AD_vehicle.coast(state, steer_flags)
       end
     
     elseif should_stop_hard then
       state.driving_action = "stop"
-      driving.master_brake_to_speed(state, vehicle, 0.0, nil, true)
+      driving.master_brake_to_speed(state, vehicle, 0.0, nil, true, steer_flags)
     
-    elseif cur_v_speed > (target_speed + (target_speed < (speed_max - 0.01) and 0.01 or 0.05)) then
+    elseif cur_v_speed > (target_speed + upper_tol) then
       state.driving_action = "brake"
-      driving.master_brake_to_speed(state, vehicle, target_speed, dist, false)
+      driving.master_brake_to_speed(state, vehicle, target_speed, dist, false, steer_flags)
     
-    elseif predicted_speed >= target_speed or (cur_v_speed >= target_speed - coast_threshold and cur_v_speed <= target_speed + 0.05) then
+    elseif predicted_speed >= target_speed or (cur_v_speed >= target_speed - coast_threshold and cur_v_speed <= target_speed + upper_tol) then
       state.driving_action = "coast"
-      AD_vehicle.coast(state)
+      AD_vehicle.coast(state, steer_flags)
     
     elseif cur_v_speed < target_speed then
       state.driving_action = "accelerate"
-      AD_vehicle.accelerate(state)
+      AD_vehicle.accelerate(state, steer_flags)
       if mtype == "flying" and driving.master_restore_flying_friction then
         driving.master_restore_flying_friction(vehicle, state, pdata)
       end
     
     else
       state.driving_action = "coast"
-      AD_vehicle.coast(state)
+      AD_vehicle.coast(state, steer_flags)
     end
   end
 
@@ -1262,6 +1538,9 @@ return function(driving)
     
     if not next(state.path) then
       return handle_arrival_and_orders(state, vehicle)
+    end
+    if state.fly_over_arrival then
+      state.fly_over_arrival = nil
     end
 
     
@@ -1292,7 +1571,7 @@ return function(driving)
 
     
     local nav_mtype = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle) or "ground"
-    local is_takeoff = state.is_taking_off or (vehicle.name and vehicle.name:find("raven2") ~= nil)
+    local is_takeoff = (state.is_taking_off == true)
     if driving.separation and not is_spider and (nav_mtype == "ground" or nav_mtype == "water") and not is_takeoff and waypoint and waypoint.x then
       if driving.separation.update(state, vehicle, waypoint, range) then
         return true

@@ -64,7 +64,7 @@ return function(common_vehicle)
 
     
     if AD_path and AD_path.remove_path_rendering then
-      AD_path.remove_path_rendering(state)
+      AD_path.remove_path_rendering(state, { force_all = not (options and options.keep_patrol) })
     end
     if AD_path and AD_path.remove_target_rendering then
       AD_path.remove_target_rendering(state)
@@ -86,6 +86,13 @@ return function(common_vehicle)
     state.exit_routed = nil
     state.pending_stop = nil
     state.is_driving = false
+    state.last_autodrive_rs = nil
+    state.steering_direction = nil
+    state.steering_needs_crawl = nil
+    state.is_turning_in_place = nil
+    state.locked_airplane_route = nil
+    state.runway_end = nil
+    state.landing_start = nil
     if not options.keep_follow then
       local had_follow = (state.follow_vehicle_id ~= nil or state.follow ~= nil)
       if state.follow_vehicle_id and mod.vehicles then
@@ -310,7 +317,9 @@ return function(common_vehicle)
     }
     state = mod.vehicles[state.id]
 
-    common_vehicle.stop(state, flags)
+    if not (flags and flags.skip_stop) then
+      common_vehicle.stop(state, flags)
+    end
 
     local keep_dummy = (flags and (flags.keep_dummy or flags.keep_passenger)) or (state and (state.follow ~= nil or state.follow_vehicle_id ~= nil))
     if not keep_dummy then

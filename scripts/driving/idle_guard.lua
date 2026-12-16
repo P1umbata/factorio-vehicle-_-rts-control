@@ -17,6 +17,9 @@ return function(driving)
     if not (state and state.arrived and not state.is_spider and vehicle and vehicle.valid and vehicle.type == "car") then
       return
     end
+    if state.fly_over_arrival then
+      return
+    end
 
     local driver = vehicle.get_driver()
     local has_real_driver = driver and driver.valid and not (AD and AD.is_dummy and AD.is_dummy(driver))
@@ -33,7 +36,7 @@ return function(driving)
         else
           vehicle.speed = 0
         end
-      elseif mtype == "flying" and vehicle.type == "car" and vehicle.friction_modifier and vehicle.friction_modifier < 50.0 and not (vehicle.name and vehicle.name:find("raven2")) then
+      elseif mtype == "flying" and vehicle.type == "car" and vehicle.friction_modifier and vehicle.friction_modifier < 50.0 then
         vehicle.friction_modifier = 50.0
       elseif mtype ~= "flying" and AD_vehicle and AD_vehicle.restore_base_friction then
         AD_vehicle.restore_base_friction(vehicle, state)

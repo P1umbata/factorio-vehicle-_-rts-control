@@ -343,6 +343,9 @@ common.dummy_gate_name      = "autodrive-passenger-gate"
 common.dummy_combat_name    = "autodrive-passenger-combat"
 common.player_proxy_name    = "autodrive-player-proxy"
 common.waypoint_marker_name  = "autodrive-waypoint-marker"
+common.brake_sticker_r1_name = "autodrive-brake-sticker-r1"
+common.brake_sticker_r2_name = "autodrive-brake-sticker-r2"
+common.brake_sticker_r3_name = "autodrive-brake-sticker-r3"
 
 common.is_dummy = function(object)
   if not (object and object.valid) then return false end

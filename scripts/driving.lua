@@ -4,6 +4,7 @@ local driving = {}
 
 require("scripts.driving.masters.master_cruise_speed")(driving)
 require("scripts.driving.masters.master_braking")(driving)
+require("scripts.driving.masters.master_steering")(driving)
 
 
 require("scripts.driving.stuck_detection")(driving)

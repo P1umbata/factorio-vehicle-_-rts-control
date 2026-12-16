@@ -10,6 +10,15 @@ local Dispatcher = require("scripts.vehicle_groups.dispatcher")
 
 return function(common_player)
 
+  local function get_formation_movement_type(vehicle)
+    if not (vehicle and vehicle.valid) then return "ground" end
+    local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle)
+    if pdata and pdata.is_airplane then
+      return "flying"
+    end
+    return (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
+  end
+
   
   
   
@@ -134,7 +143,7 @@ return function(common_player)
     local n_vehicles = #sorted_vehicles
     local ref_vehicle = sorted_vehicles[1].vehicle
     
-    local movement_type = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(ref_vehicle) or "ground"
+    local movement_type = get_formation_movement_type(ref_vehicle)
 
     
     local selected_ids = {}
@@ -392,7 +401,7 @@ return function(common_player)
               break
             end
 
-            local m_type = (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and v_ref and v_ref.valid and AD_vehicle.master_get_vehicle_movement_type(v_ref)) or task.movement_type
+            local m_type = (v_ref and v_ref.valid) and get_formation_movement_type(v_ref) or task.movement_type
 
             
             if Validator.is_valid_point_for_vehicle(task.surface, pt, v_ref, m_type, task.selected_ids, task.spatial_cache) then
@@ -535,7 +544,7 @@ return function(common_player)
     local sorted_vehicles = metrics.sorted_vehicles
     local n_vehicles = #sorted_vehicles
     local ref_vehicle = sorted_vehicles[1].vehicle
-    local movement_type = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(ref_vehicle) or "ground"
+    local movement_type = get_formation_movement_type(ref_vehicle)
 
     local selected_ids = {}
     for _, sv in ipairs(sorted_vehicles) do
@@ -582,7 +591,7 @@ return function(common_player)
 
     
     local first_veh = selected_vehicles[1] and selected_vehicles[1].vehicle
-    local mtype = first_veh and AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(first_veh) or "ground"
+    local mtype = get_formation_movement_type(first_veh)
     target = adjust_target_for_water(surface, target, first_veh, mtype)
 
     
@@ -592,7 +601,7 @@ return function(common_player)
     local sorted_vehicles = metrics.sorted_vehicles
     local n_vehicles = #sorted_vehicles
     local ref_vehicle = sorted_vehicles[1].vehicle
-    local movement_type = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(ref_vehicle) or mtype
+    local movement_type = (ref_vehicle and ref_vehicle.valid) and get_formation_movement_type(ref_vehicle) or mtype
 
     local selected_ids = {}
     for _, sv in ipairs(sorted_vehicles) do

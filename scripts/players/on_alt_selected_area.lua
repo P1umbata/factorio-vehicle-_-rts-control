@@ -697,13 +697,14 @@ return function(common_player)
       for _, sv in ipairs(selected_vehicles) do
         local v_ent = sv.vehicle
         local is_spider = (v_ent and v_ent.valid and v_ent.type == "spider-vehicle") or (sv.state and sv.state.is_spider)
+        local pdata = (not is_spider) and v_ent and v_ent.valid and AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(v_ent)
         local mtype = (not is_spider) and AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(v_ent) or "ground"
 
         if is_spider then
           table.insert(family_groups.spider, sv)
         elseif mtype == "water" then
           table.insert(family_groups.water, sv)
-        elseif mtype == "flying" then
+        elseif mtype == "flying" or (pdata and pdata.is_airplane) then
           table.insert(family_groups.flying, sv)
         else
           table.insert(family_groups.ground, sv)

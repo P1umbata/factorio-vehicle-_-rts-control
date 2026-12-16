@@ -32,22 +32,28 @@ return function(driving)
         local surf = state.last_surface or (state.surface) or (game.surfaces[state.surface_index or 1])
         local check_pos = state.last_position or state.runway_end or state.position
         if surf and surf.valid and check_pos then
-          local target_name = (state.entity_name == "raven2-2") and "raven2-1" or "raven2-2"
           local found = surf.find_entities_filtered{
-            name = target_name,
+            type = "car",
             position = check_pos,
             radius = 4.0,
             force = state.last_force or (state.force)
           }
-          if found and #found > 0 then
-            local new_raven = found[1]
-            if new_raven and new_raven.valid and AD_vehicle and AD_vehicle.on_entity_replaced then
-              AD_vehicle.on_entity_replaced({
-                new_entity = new_raven,
-                old_entity_unit_number = state.id
-              })
-              return
+          local new_raven = nil
+          if found then
+            for _, cand in ipairs(found) do
+              if cand and cand.valid and cand.name ~= state.entity_name
+                 and cand.name:find("raven2") ~= nil and cand.name:find("raven2%-shadow") == nil then
+                new_raven = cand
+                break
+              end
             end
+          end
+          if new_raven and new_raven.valid and AD_vehicle and AD_vehicle.on_entity_replaced then
+            AD_vehicle.on_entity_replaced({
+              new_entity = new_raven,
+              old_entity_unit_number = state.id
+            })
+            return
           end
         end
       end
@@ -112,7 +118,7 @@ return function(driving)
     
     local is_air_or_spider = (AD_vehicle and AD_vehicle.is_flying_or_spider and AD_vehicle.is_flying_or_spider(vehicle))
       or (vehicle.type == "spider-vehicle")
-      or (state and (state.is_spider or state.movement_type == "flying" or state.movement_type == "spider"))
+      or (state and (state.is_spider or state.movement_type == "flying" or state.movement_type == "spider" or state.is_taking_off or state.locked_airplane_route))
 
     
     if not is_air_or_spider and (game.tick + vehicle.unit_number) % 20 == 0 then

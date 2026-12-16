@@ -70,7 +70,7 @@ return function(driving)
 
     
     local is_no_path_waiting = state.no_path_until and state.no_path_until > game.tick
-    if not is_follow and state.drive_mode ~= "convoy" and state.goal and not state.arrived and not state.path_request and not state.radial_pairs and not is_no_path_waiting and is_delay_expired and is_repath_expired then
+    if not is_follow and state.drive_mode ~= "convoy" and state.goal and not state.arrived and not state.locked_airplane_route and not state.path_request and not state.radial_pairs and not is_no_path_waiting and is_delay_expired and is_repath_expired then
       state.initial_departure_delay = nil
       state.repath_after_tick = nil
       state.radius = 0.5

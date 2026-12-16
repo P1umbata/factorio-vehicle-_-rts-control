@@ -10,6 +10,33 @@ return function(common_path)
 
   local PATH_RENDER_TTL = 7200 
 
+  local function register_entity_lead_segment(seg, entity)
+    if not (seg and entity) then return end
+    local is_ent = (type(entity) == "table" or type(entity) == "userdata") and entity.valid and entity.unit_number ~= nil
+    if not is_ent then return end
+    local vid = entity.unit_number
+    mod.next_lead_seg_uid = (mod.next_lead_seg_uid or 0) + 1
+    local uid = mod.next_lead_seg_uid
+    seg._lead_vid = vid
+    seg._lead_uid = uid
+    mod.entity_lead_segments = mod.entity_lead_segments or {}
+    mod.entity_lead_segments[vid] = mod.entity_lead_segments[vid] or {}
+    mod.entity_lead_segments[vid][uid] = seg
+  end
+
+  local function unregister_entity_lead_segment(seg)
+    if not (seg and seg._lead_vid and seg._lead_uid) then return end
+    local tbl = mod.entity_lead_segments and mod.entity_lead_segments[seg._lead_vid]
+    if tbl then
+      tbl[seg._lead_uid] = nil
+      if next(tbl) == nil then
+        mod.entity_lead_segments[seg._lead_vid] = nil
+      end
+    end
+    seg._lead_vid = nil
+    seg._lead_uid = nil
+  end
+
   
   
   
@@ -192,7 +219,7 @@ return function(common_path)
     end
 
     if (game_line and game_line.valid) or (chart_line and chart_line.valid) or (game_dot and game_dot.valid) then
-      return {
+      local seg = {
         game = game_line,
         chart = chart_line,
         game_dot = game_dot,
@@ -202,6 +229,10 @@ return function(common_path)
         is_patrol = is_patrol,
         is_waypoint_dot = is_clicked_waypoint,
       }
+      if is_entity_from then
+        register_entity_lead_segment(seg, from)
+      end
+      return seg
     end
 
     return nil
@@ -227,7 +258,9 @@ return function(common_path)
     end
     update_from(seg.game)
     update_from(seg.chart)
+    unregister_entity_lead_segment(seg)
     seg.from = target
+    register_entity_lead_segment(seg, target)
   end
 
   
@@ -235,6 +268,7 @@ return function(common_path)
   
   common_path.master_destroy_path_segment = function(seg)
     if not seg then return end
+    unregister_entity_lead_segment(seg)
     local function kill_obj(obj)
       if not obj then return end
       local ok = pcall(function()
@@ -260,6 +294,59 @@ return function(common_path)
     kill_obj(seg.chart)
     kill_obj(seg.game_dot)
     kill_obj(seg.chart_dot)
+  end
+
+  
+  
+  
+  
+  common_path.master_purge_vehicle_lead_segments = function(vehicle_or_vid, keep_seg)
+    local vid = (type(vehicle_or_vid) == "number" and vehicle_or_vid)
+             or ((type(vehicle_or_vid) == "table" or type(vehicle_or_vid) == "userdata") and vehicle_or_vid.valid and vehicle_or_vid.unit_number)
+    local tbl = vid and mod.entity_lead_segments and mod.entity_lead_segments[vid]
+    if not tbl then return end
+
+    local to_destroy = {}
+    for _, seg in pairs(tbl) do
+      if seg ~= keep_seg then
+        table.insert(to_destroy, seg)
+      end
+    end
+    for _, seg in ipairs(to_destroy) do
+      common_path.master_destroy_path_segment(seg)
+    end
+  end
+
+  
+  
+  
+  
+  common_path.master_sweep_legacy_orphan_lines = function(vehicle, keep_seg)
+    if not (vehicle and vehicle.valid and rendering and rendering.get_all_objects) then return end
+    local vid = vehicle.unit_number
+    if not vid then return end
+    mod.swept_orphan_lines = mod.swept_orphan_lines or {}
+    if mod.swept_orphan_lines[vid] then return end
+    mod.swept_orphan_lines[vid] = true
+
+    local mod_name = (AD and AD.mod_name) or "vehicle-_-rts-control"
+    local objs = rendering.get_all_objects(mod_name)
+    if not objs then return end
+
+    for _, obj in ipairs(objs) do
+      if obj and obj.valid and obj.type == "line" then
+        local ok_f, from_t = pcall(function() return obj.from end)
+        local ok_t, to_t = pcall(function() return obj.to end)
+        local from_ent = ok_f and from_t and from_t.entity
+        local to_ent = ok_t and to_t and to_t.entity
+        if from_ent == vehicle and not to_ent then
+          local is_kept = keep_seg and (obj == keep_seg.game or obj == keep_seg.chart)
+          if not is_kept then
+            obj.destroy()
+          end
+        end
+      end
+    end
   end
 
 end

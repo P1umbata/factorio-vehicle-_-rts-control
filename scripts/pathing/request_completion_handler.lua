@@ -297,6 +297,13 @@ return function(common_path)
         if common_path.annotate_path_curvature then
           common_path.annotate_path_curvature(compacted, vehicle, state)
         end
+        if state.path and #state.path > 0 and common_path.release_path_points then
+          local vid = state.id or (vehicle and vehicle.valid and vehicle.unit_number)
+          common_path.release_path_points(state.path, vid, false)
+        end
+        if common_path.master_purge_vehicle_lead_segments then
+          common_path.master_purge_vehicle_lead_segments(vehicle, nil)
+        end
         state.path = compacted
         if data and data.is_loop_leg then
           for idx = 1, #compacted do

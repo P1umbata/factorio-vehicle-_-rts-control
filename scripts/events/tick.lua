@@ -58,6 +58,32 @@ return function(common_events)
             end
           else
             v_state.cleanup_after_tick = nil
+            if AD_vehicle and AD_vehicle.update_helicopter_idle_landing
+               and AD_vehicle.is_helicopter_entity and AD_vehicle.is_helicopter_entity(v_state.entity)
+               and (v_state.escort_followers and next(v_state.escort_followers) ~= nil)
+               and not v_state.follow and not v_state.follow_vehicle_id then
+              local has_non_escort_activity = (v_state.pending_stop ~= nil)
+                or (v_state.path and #v_state.path > 0)
+                or (v_state.goal ~= nil and not v_state.arrived)
+                or v_state.is_driving
+                or v_state.is_patrol
+                or (v_state.order_queue and #v_state.order_queue > 0)
+                or v_state.path_request
+                or v_state.is_awaiting_engine_path
+                or v_state.is_awaiting_extension_path
+                or v_state.is_awaiting_queue
+                or (v_state.status == "waiting_path")
+                or (v_state.hot_aura_ticks and v_state.hot_aura_ticks > 0)
+                or (v_state.touch_push_ticks and v_state.touch_push_ticks > 0)
+                or (v_state.aura_override_ticks and v_state.aura_override_ticks > 0)
+                or (v_state.repath_after_tick and v_state.repath_after_tick > game.tick)
+                or (v_state.initial_departure_delay and v_state.initial_departure_delay > game.tick)
+                or (v_state.launch_group_id and mod.group_launches and mod.group_launches[v_state.launch_group_id])
+                or v_state.is_taking_off
+                or v_state.is_rescue_routing
+                or (v_state.entity and v_state.entity.valid and math.abs(v_state.entity.speed or 0) > 0.01)
+              AD_vehicle.update_helicopter_idle_landing(v_state, v_state.entity, nil, not has_non_escort_activity)
+            end
           end
         end
       end

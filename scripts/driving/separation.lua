@@ -792,7 +792,7 @@ return function(driving)
 
     local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state)
     local mtype = (pdata and pdata.mtype) or (AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle)) or "ground"
-    local is_takeoff = state.is_taking_off or (vehicle.name and vehicle.name:find("raven2") ~= nil)
+    local is_takeoff = (state.is_taking_off == true)
 
     if not is_enabled(tick) or state.is_spider or is_flying_or_spider(state) or (mtype ~= "ground" and mtype ~= "water") or is_takeoff then
       sep.bias = 0

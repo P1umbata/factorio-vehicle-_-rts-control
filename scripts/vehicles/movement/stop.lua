@@ -43,12 +43,21 @@ common_vehicle.stop = function(state_or_vehicle)
       acceleration = hold_accel,
       direction = direction.straight
     }
-    if state and has_real_driver and vehicle.speed == 0 then
-      state.riding_state = nil
+    if state then
+      state.last_autodrive_rs = (has_real_driver and vehicle.speed == 0) and nil or vehicle.riding_state
+      state.steering_direction = nil
+      state.steering_needs_crawl = nil
+      state.is_turning_in_place = nil
+      if has_real_driver and vehicle.speed == 0 then
+        state.riding_state = nil
+      end
     end
   
   else
     
+    if AD_driving and AD_driving.master_clear_spider_ring_stickers then
+      AD_driving.master_clear_spider_ring_stickers(vehicle, state)
+    end
     common_vehicle.clear_autopilot_destinations(state)
     vehicle.stop_spider()
 

@@ -260,6 +260,7 @@ return function(common_path)
     local is_rescue = (state.is_rescue_routing == true)
     local in_patrol_loop = (state.is_patrol == true) and (not state.in_patrol_approach)
     local suppress_body_line = suppressed_path or is_follow or is_rescue or in_patrol_loop
+    local lead_seg = nil
 
     for i = 1, #path do
       local pt = path[i]
@@ -295,6 +296,7 @@ return function(common_path)
               end
             end
           end
+          lead_seg = node.render_seg
         elseif not suppressed_path and not node.is_trunk and not node.is_persistent then
           if not is_segment_valid(node.render_seg) then
             local p1 = path[i - 1].position or path[i - 1]
@@ -308,6 +310,13 @@ return function(common_path)
           end
         end
       end
+    end
+
+    if common_path.master_purge_vehicle_lead_segments then
+      common_path.master_purge_vehicle_lead_segments(vehicle, lead_seg)
+    end
+    if common_path.master_sweep_legacy_orphan_lines then
+      common_path.master_sweep_legacy_orphan_lines(vehicle, lead_seg)
     end
   end
 
@@ -425,6 +434,12 @@ return function(common_path)
     common_path.remove_target_rendering(state)
     if state.path then
       common_path.release_path_points(state.path, vid, false, { release_patrol = release_patrol })
+    end
+    if common_path.master_purge_vehicle_lead_segments then
+      common_path.master_purge_vehicle_lead_segments(state.entity or vid, nil)
+    end
+    if state.entity and common_path.master_sweep_legacy_orphan_lines then
+      common_path.master_sweep_legacy_orphan_lines(state.entity, nil)
     end
     state.path_render_suppressed = nil
   end
@@ -920,6 +935,7 @@ return function(common_path)
   
   common_path.migrate_legacy_path_renderings = function()
     if not mod then return end
+    mod.swept_orphan_lines = nil
 
     if mod.path_renderings then
       for _, entry in pairs(mod.path_renderings) do

@@ -31,7 +31,7 @@ return function(driving)
   driving.clear_stuck_gauge = clear_stuck_gauge
 
   local function is_flying_or_spider(vehicle, state)
-    if state and (state.is_spider or state.movement_type == "flying" or state.movement_type == "spider") then
+    if state and (state.is_spider or state.movement_type == "flying" or state.movement_type == "spider" or state.is_taking_off or state.locked_airplane_route) then
       return true
     end
     if not (vehicle and vehicle.valid) then return false end

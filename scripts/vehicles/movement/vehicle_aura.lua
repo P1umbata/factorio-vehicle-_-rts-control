@@ -397,7 +397,7 @@ return function(common_vehicle)
     
     
     
-    local is_takeoff = state.is_taking_off or (vehicle.name and vehicle.name:find("raven2") ~= nil)
+    local is_takeoff = (state.is_taking_off == true)
     local is_sep_supported = (mtype == "ground" or mtype == "water") and not is_takeoff
     local sep_enabled
     if mod and mod.settings and mod.settings.separation_enabled ~= nil then
@@ -731,7 +731,7 @@ return function(common_vehicle)
     
     
     
-    if stuck_level >= 380 then
+    if stuck_level >= 380 and not state.is_taking_off and not state.locked_airplane_route then
       if not (state.is_rescue_routing and state.path) and AuraRescue and AuraRescue.can_start_rescue and AuraRescue.can_start_rescue(vehicle, state) then
         state.unstick_attempts = (state.unstick_attempts or 0) + 1
         local routed_to_rescue = false

@@ -1,4 +1,20 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.76
+Date: 07. 12. 2026
+  Features:
+    - Overhauled support for aircraft from Raven mk2 - HD REMASTER (automatic takeoff, smooth landing approaches, and flyover mode for unlandable targets).
+    - Added smooth deceleration and precise docking onto destination and wait waypoints for all vehicle types.
+    - Added initial in-place turn alignment before departure for vehicles capable of turning in place.
+  Changes:
+    - Added raven_mk2_fork to the recommended mods list.
+    - Flying vehicles now use the game's native turning physics.
+    - Reworked ground vehicle steering for smoother cornering.
+    - Removed the legacy name suffix from the mod title (now Vehicle -_- RTS Control).
+    - Improved helicopter takeoff and automatic idle landing behavior in escort mode.
+  Bugfixes:
+    - Added extra cleanup for orphaned route lines remaining on the map.
+
+---------------------------------------------------------------------------------------------------
 Version: 2.1.75
 Date: 06. 12. 2026
   Features:

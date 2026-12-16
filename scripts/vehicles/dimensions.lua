@@ -87,6 +87,10 @@ return function(common_vehicle)
         end
       end
       local rot_factor = math.min(1.0, rot_speed / 0.025)
+      local tank_driving = (proto and proto.type == "car" and proto.tank_driving == true) or false
+      local steering_mode = is_spider and "spider" or (tank_driving and "tank" or "car")
+      local can_turn_in_place = (steering_mode ~= "car")
+      local turn_rate_rad = rot_speed * 2.0 * math.pi
 
       local base_friction = 1.0
       if ent and ent.valid and ent.object_name == "LuaEntity" and ent.type == "car" then
@@ -120,6 +124,7 @@ return function(common_vehicle)
       end
 
       local is_tank = (pname == "tank") or (string.find(pname, "tank") ~= nil) or (weight >= 10000)
+      local is_airplane = (string.find(pname, "raven2") ~= nil)
 
       local v_mask = proto and proto.valid and proto.collision_mask
       local mask_layers = v_mask and (v_mask.layers or v_mask)
@@ -131,8 +136,13 @@ return function(common_vehicle)
         is_flying     = is_flying,
         is_water      = is_water,
         is_tank       = is_tank,
+        is_airplane   = is_airplane,
+        tank_driving  = tank_driving,
+        steering_mode = steering_mode,
+        can_turn_in_place = can_turn_in_place,
         weight        = weight,
         rotation_speed= rot_speed,
+        turn_rate_rad = turn_rate_rad,
         rot_factor    = rot_factor,
         base_friction = base_friction,
         width         = v_w,
@@ -170,6 +180,20 @@ return function(common_vehicle)
         },
         avoid_rocks   = cached.avoid_rocks,
         avoid_trees   = cached.avoid_trees,
+        tank_driving  = cached.tank_driving,
+        steering_mode = cached.steering_mode,
+        can_turn_in_place = cached.can_turn_in_place,
+        rotation_speed= cached.rotation_speed,
+        turn_rate_rad = cached.turn_rate_rad,
+        rot_factor    = cached.rot_factor,
+        mtype         = cached.mtype,
+        is_spider     = cached.is_spider,
+        is_flying     = cached.is_flying,
+        is_water      = cached.is_water,
+        is_tank       = cached.is_tank,
+        is_airplane   = cached.is_airplane,
+        weight        = cached.weight,
+        base_friction = cached.base_friction,
       }
     end
 

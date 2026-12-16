@@ -130,6 +130,14 @@ return function(common_path)
       common_path.annotate_path_curvature(path, vehicle, state)
     end
 
+    if state.path and #state.path > 0 and common_path.release_path_points then
+      local vid = state.id or (vehicle and vehicle.valid and vehicle.unit_number)
+      common_path.release_path_points(state.path, vid, false)
+    end
+    if common_path.master_purge_vehicle_lead_segments then
+      common_path.master_purge_vehicle_lead_segments(vehicle, nil)
+    end
+
     state.path = path
 
     local is_spider = state.is_spider or (vehicle and vehicle.valid and vehicle.type == "spider-vehicle")
@@ -203,6 +211,7 @@ return function(common_path)
     end
 
     local mtype = AD_vehicle and AD_vehicle.master_get_vehicle_movement_type and AD_vehicle.master_get_vehicle_movement_type(vehicle) or "ground"
+    local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state)
     local is_spider = (mtype == "spider" or vehicle.type == "spider-vehicle")
     local is_flying = (mtype == "flying" or (AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle)))
 
@@ -219,7 +228,8 @@ return function(common_path)
     end
 
     local active_goal = (state.drive_mode == "convoy" and state.convoy_status == "waiting_entry_path" and state.entry_goal) or state.goal
-    local safe_goal = common_path.sanitize_goal_for_type(mtype, vehicle.surface, active_goal)
+    local sanitize_mtype = (pdata and pdata.is_airplane) and "flying" or mtype
+    local safe_goal = common_path.sanitize_goal_for_type(sanitize_mtype, vehicle.surface, active_goal)
     if not safe_goal then
       AD_vehicle.notify(state, {"AUTODRIVE-messages.no-space"})
       if state.circuit_goal then
@@ -355,13 +365,49 @@ return function(common_path)
     local goal = state and state.goal
     if not (vehicle and vehicle.valid and goal) then return end
 
-    local raw = {
-      { position = { x = vehicle.position.x, y = vehicle.position.y } },
-      { position = { x = goal.x, y = goal.y } }
-    }
-    if common_path.subdivide_long_segments then
-      local seg_len = common_path.get_flying_segment_length and common_path.get_flying_segment_length(vehicle, state) or 40.0
-      raw = common_path.subdivide_long_segments(raw, seg_len)
+    local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state)
+    local is_airplane = (pdata and pdata.is_airplane) or (vehicle.name and vehicle.name:find("raven2") ~= nil)
+
+    local flight_target = { x = goal.x, y = goal.y }
+    local landing_start = nil
+    local start_angle = is_airplane and common_path.orientation_to_angle(vehicle.orientation) or nil
+    if is_airplane and common_path.plan_airplane_landing_strip then
+      landing_start = common_path.plan_airplane_landing_strip(
+        vehicle, state, vehicle.position, flight_target, nil, true, true, start_angle
+      )
+      if landing_start then
+        state.landing_start = landing_start
+        state.locked_airplane_route = true
+        flight_target = landing_start
+      else
+        state.landing_start = nil
+        state.locked_airplane_route = nil
+      end
+    else
+      state.landing_start = nil
+      state.locked_airplane_route = nil
+    end
+
+    local raw
+    if is_airplane and common_path.build_airplane_flight_segment then
+      raw = common_path.build_airplane_flight_segment(
+        vehicle, state, { x = vehicle.position.x, y = vehicle.position.y }, start_angle, landing_start, goal
+      )
+    else
+      raw = {
+        { position = { x = vehicle.position.x, y = vehicle.position.y } },
+        { position = flight_target }
+      }
+      if common_path.subdivide_long_segments then
+        local seg_len = common_path.get_flying_segment_length and common_path.get_flying_segment_length(vehicle, state) or 40.0
+        raw = common_path.subdivide_long_segments(raw, seg_len)
+      end
+    end
+    if landing_start then
+      local last_pt = raw[#raw] and raw[#raw].position
+      if not last_pt or math.abs(last_pt.x - goal.x) > 0.25 or math.abs(last_pt.y - goal.y) > 0.25 then
+        table.insert(raw, { position = { x = goal.x, y = goal.y } })
+      end
     end
     tag_initial_path_waypoints(state, raw)
     state.path_render_suppressed = nil
@@ -535,6 +581,10 @@ return function(common_path)
     end
 
     
+    if not state.current_candidate_start and not state.is_rescue_routing then
+      state.force_airplane_takeoff = nil
+      state.airplane_takeoff_attempted = nil
+    end
     if common_path.plan_airplane_takeoff and common_path.plan_airplane_takeoff(state, ctx, bounding_box, avoid_rocks, avoid_trees) then
       return state
     end

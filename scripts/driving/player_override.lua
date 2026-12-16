@@ -54,6 +54,9 @@ return function(driving)
       if is_wasd_input then
         state.pending_stop = nil
         state.has_player_driver = true
+        if driving.master_clear_spider_ring_stickers then
+          driving.master_clear_spider_ring_stickers(vehicle, state)
+        end
         if vehicle.autopilot_destination then
           vehicle.autopilot_destination = nil
         end
@@ -85,9 +88,12 @@ return function(driving)
 
       if has_active_autopilot then
         
-        local is_takeover = (dir ~= defines.riding.direction.straight)
+        local is_ad_steering = AD_vehicle and AD_vehicle.is_autodrive_steering and AD_vehicle.is_autodrive_steering(state, dir)
+        local is_takeover = (dir ~= defines.riding.direction.straight) and not is_ad_steering
         if is_takeover then
           state.pending_stop = nil
+          state.last_autodrive_rs = nil
+          state.steering_direction = nil
           if vehicle and vehicle.valid and vehicle.type == "car" and AD_vehicle and AD_vehicle.restore_base_friction then
             AD_vehicle.restore_base_friction(vehicle, state)
           end

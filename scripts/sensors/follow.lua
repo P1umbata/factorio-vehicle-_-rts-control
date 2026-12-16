@@ -1175,6 +1175,13 @@ follow_sensor.check_follow = function(state)
     return
   end
 
+  local is_veh_escort = (state.follow_vehicle_id ~= nil)
+  local leader_veh = nil
+  local leader_state = nil
+  local player = nil
+  local char = nil
+  local p_pos = nil
+
   local function hold_escort_position()
     state.escort_active_move = nil
     state.target_speed = nil
@@ -1203,14 +1210,12 @@ follow_sensor.check_follow = function(state)
     if AD_driving and AD_driving.clear_stuck_gauge then
       AD_driving.clear_stuck_gauge(state)
     end
+    if state.follow or state.follow_vehicle_id then
+      if AD_vehicle and AD_vehicle.update_helicopter_idle_landing then
+        AD_vehicle.update_helicopter_idle_landing(state, vehicle, player, true)
+      end
+    end
   end
-
-  local is_veh_escort = (state.follow_vehicle_id ~= nil)
-  local leader_veh = nil
-  local leader_state = nil
-  local player = nil
-  local char = nil
-  local p_pos = nil
 
   if is_veh_escort then
     leader_state = mod.vehicles and mod.vehicles[state.follow_vehicle_id]
@@ -1330,6 +1335,22 @@ follow_sensor.check_follow = function(state)
   local SHADOW_THRESHOLD = 20.0
   if leader_veh and follow_shadow.can_use_shadow_mode(vehicle, leader_veh) then
     if dist_to_slot <= SHADOW_THRESHOLD then
+      local is_shadow_idle = (not slot_data.group_moving)
+        and (not slot_data.is_leader_riding)
+        and ((slot_data.player_speed or 0) <= 0.005)
+        and (math.abs(leader_veh.speed or 0) <= 0.005)
+        and (math.abs(vehicle.speed or 0) <= 0.02)
+        and (dist_to_slot <= 4.0)
+      if is_shadow_idle then
+        hold_escort_position()
+        return true
+      end
+      if AD_vehicle and AD_vehicle.update_helicopter_idle_landing then
+        AD_vehicle.update_helicopter_idle_landing(state, vehicle, player, false)
+      end
+      if AD_vehicle and AD_vehicle.check_helicopter_takeoff and AD_vehicle.check_helicopter_takeoff(vehicle, player, state) then
+        return true
+      end
       
       if state.path then
         if AD_path and AD_path.remove_path_rendering then
@@ -1384,6 +1405,13 @@ follow_sensor.check_follow = function(state)
     else
       state.escort_active_move = true
     end
+  end
+
+  if AD_vehicle and AD_vehicle.update_helicopter_idle_landing then
+    AD_vehicle.update_helicopter_idle_landing(state, vehicle, player, false)
+  end
+  if AD_vehicle and AD_vehicle.check_helicopter_takeoff and AD_vehicle.check_helicopter_takeoff(vehicle, player, state) then
+    return true
   end
 
   

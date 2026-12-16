@@ -11,10 +11,9 @@ return function(common_vehicle)
 
     local pdata = common_vehicle.master_get_prototype_data and common_vehicle.master_get_prototype_data(vehicle)
     local is_flying = (pdata and pdata.is_flying) or (common_vehicle.is_flying_vehicle and common_vehicle.is_flying_vehicle(vehicle))
-    local is_raven = vehicle.name and (vehicle.name:find("raven2") ~= nil)
     local state = mod.vehicles and mod.vehicles[vehicle.unit_number]
     local is_taking_off = state and state.is_taking_off
-    if is_flying or is_raven or is_taking_off then
+    if is_flying or is_taking_off then
       return 1000.0 / 216.0
     end
 
@@ -22,7 +21,15 @@ return function(common_vehicle)
                    or ((mod.settings and mod.settings.vehicle_max_speed) and (mod.settings.vehicle_max_speed / 216.0))
                    or (100.0 / 216.0)
 
-    local state = mod.vehicles and mod.vehicles[vehicle.unit_number]
+    
+    if pdata and pdata.is_airplane and AD_path and AD_path.get_raven_liftoff_speed then
+      local liftoff_spd = AD_path.get_raven_liftoff_speed()
+      if liftoff_spd and liftoff_spd > 0 then
+        local ground_cap = math.max(0.03, math.min(liftoff_spd * 0.82, liftoff_spd - 0.01))
+        max_speed = math.min(max_speed, ground_cap)
+      end
+    end
+
     if state and state.speed_data then
       state.speed_data.speed = max_speed
     end

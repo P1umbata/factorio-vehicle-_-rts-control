@@ -10,6 +10,9 @@ return function(driving)
     else
       vehicle.autopilot_destination = nil
     end
+    if AD_driving and AD_driving.master_clear_spider_ring_stickers then
+      AD_driving.master_clear_spider_ring_stickers(vehicle, state)
+    end
     if vehicle.stop_spider then
       vehicle.stop_spider()
     end

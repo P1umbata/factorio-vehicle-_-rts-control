@@ -339,6 +339,28 @@ return function(common_path)
       common_path.advance_group_launch_queue(state)
       return
     end
+
+    
+    local pdata = AD_vehicle and AD_vehicle.master_get_prototype_data and AD_vehicle.master_get_prototype_data(vehicle, state)
+    local is_flying = (pdata and pdata.is_flying) or (AD_vehicle and AD_vehicle.is_flying_vehicle and AD_vehicle.is_flying_vehicle(vehicle))
+    local is_airplane = (pdata and pdata.is_airplane) or (vehicle.name and vehicle.name:find("raven2") ~= nil)
+    if is_airplane and not is_flying and not state.airplane_takeoff_attempted and not state.is_rescue_routing
+       and state.convoy_status ~= "waiting_entry_path" and common_path.plan_airplane_takeoff then
+      state.force_airplane_takeoff = true
+      state.airplane_takeoff_attempted = true
+      state.goal = main_goal
+      state.saved_main_goal = nil
+      state.radial_pairs = nil
+      state.radial_dep_point = nil
+      state.radial_arr_point = nil
+      state.current_candidate_start = nil
+      local ctx = common_path.get_pathing_context and common_path.get_pathing_context(state)
+      if ctx and common_path.plan_airplane_takeoff(state, ctx, ctx.expanded_box, ctx.avoid_rocks, ctx.avoid_trees) then
+        return
+      end
+      state.force_airplane_takeoff = nil
+    end
+
     state.saved_main_goal = main_goal
 
     

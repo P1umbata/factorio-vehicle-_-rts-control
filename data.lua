@@ -145,6 +145,7 @@ AUTODRIVE_TECHS = AUTODRIVE_TECHS or {}
 
 require('prototypes.1-gui-stuff')
 require('prototypes.1-dummy-character')
+require('prototypes.1-braking-stickers')
 require('prototypes.1-remote-control')
 require('prototypes.1-custom-inputs')
 require('prototypes.1-custom-events')
