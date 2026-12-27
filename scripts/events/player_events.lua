@@ -634,6 +634,9 @@ end
         local dist = math.sqrt(dist_sq)
         event.target_override = { x = drag.start_pos.x, y = drag.start_pos.y }
         event.formation_dir = { x = dx / dist, y = dy / dist }
+        if Layout and Layout.resolve_drag_layers then
+          event.formation_layers = Layout.resolve_drag_layers(dist, math.sqrt(min_dist_sq), drag.spacing, drag.n_vehicles, drag.shape)
+        end
       end
     end
 

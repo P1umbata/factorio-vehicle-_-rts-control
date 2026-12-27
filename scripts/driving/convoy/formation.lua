@@ -44,8 +44,8 @@ return function(convoy)
     metrics = metrics or (Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target, options))
     if metrics and Layout.generate_spots then
       local shape_id = metrics.shape
-      local shape_ctx = { dir = metrics.unit_dir }
-      local bounds = Layout.get_search_bounds and Layout.get_search_bounds(n, metrics.spacing, shape_id)
+      local shape_ctx = { dir = metrics.unit_dir, max_layers = metrics.max_layers }
+      local bounds = Layout.get_search_bounds and Layout.get_search_bounds(n, metrics.spacing, shape_id, shape_ctx)
       local base_layer = (bounds and (bounds.base_layer or bounds.base_ring)) or 1
       local raw_spots = Layout.generate_spots(target, metrics.spacing, n, 0, base_layer, shape_ctx, shape_id)
       local min_d_sq = (metrics.spacing - 1.0) ^ 2
@@ -347,14 +347,20 @@ return function(convoy)
     local is_shift = (event and (event.is_shift or event.shift)) and true or false
 
     local formation_dir = event and event.formation_dir
-    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p, dir = formation_dir })
+    local formation_layers = event and event.formation_layers
+    local metrics = Layout and Layout.calculate_group_metrics and Layout.calculate_group_metrics(selected_vehicles, target, {
+      player = player,
+      p = p,
+      dir = formation_dir,
+      max_layers = formation_layers,
+    })
 
     
     
     local destination_slots = convoy.calculate_destination_slots(selected_vehicles, target, metrics)
 
     if not is_loop and AD_player and AD_player.queue_convoy_formation_task then
-      AD_player.queue_convoy_formation_task(convoy_id, selected_vehicles, target, surface, p, player, formation_dir)
+      AD_player.queue_convoy_formation_task(convoy_id, selected_vehicles, target, surface, p, player, formation_dir, formation_layers)
     end
 
     local max_dest_radius = 0
@@ -398,6 +404,7 @@ return function(convoy)
       target = target,
       dir_vec = dir_vec,
       formation_dir = formation_dir,
+      formation_layers = formation_layers,
       group_center = group_center,
       max_group_radius = max_group_radius,
       max_dest_radius = max_dest_radius,

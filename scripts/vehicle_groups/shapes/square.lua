@@ -13,18 +13,34 @@ local square = {
 
 
 
-local function get_grid_dims(n_vehicles)
-  local cols = math.max(1, math.ceil(math.sqrt(n_vehicles)))
-  local rows = math.max(1, math.ceil(n_vehicles / cols))
-  local core_half = math.ceil(cols / 2)
+local function get_grid_dims(n_vehicles, max_layers)
+  local cols, rows
+  if max_layers and max_layers >= 1 then
+    rows = math.min(n_vehicles, math.max(1, math.floor(max_layers)))
+    cols = math.max(1, math.ceil(n_vehicles / rows))
+  else
+    cols = math.max(1, math.ceil(math.sqrt(n_vehicles)))
+    rows = math.max(1, math.ceil(n_vehicles / cols))
+  end
+  local core_half = math.ceil(math.max(cols, rows) / 2)
   return cols, rows, core_half
 end
 
 
 
 
-function square.get_bounds(n_vehicles, spacing)
-  local _, _, core_half = get_grid_dims(n_vehicles)
+function square.get_default_layer_count(n_vehicles)
+  if not (n_vehicles and n_vehicles >= 1) then return 1 end
+  local _, rows = get_grid_dims(n_vehicles, nil)
+  return rows
+end
+
+
+
+
+function square.get_bounds(n_vehicles, spacing, context)
+  local max_layers = context and context.max_layers
+  local _, _, core_half = get_grid_dims(n_vehicles, max_layers)
   local base_layer = core_half + 1
   local initial_layers = base_layer + 2
   local max_expansion = base_layer + 30
@@ -48,8 +64,9 @@ function square.generate_layer_range(target, spacing, n_vehicles, from_layer, to
     return spots
   end
 
+  local max_layers = context and context.max_layers
   local ux, uy, rx, ry = helpers.resolve_axes(context)
-  local cols, rows, core_half = get_grid_dims(n_vehicles)
+  local cols, rows, core_half = get_grid_dims(n_vehicles, max_layers)
 
   local function add_spot(fwd_off, lat_off, layer_idx)
     table.insert(spots, {

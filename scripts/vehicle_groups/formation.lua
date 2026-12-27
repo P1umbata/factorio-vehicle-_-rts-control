@@ -80,8 +80,8 @@ return function(common_player)
   local function create_formation_task(params)
     
     local shape_id = params.metrics.shape
-    local shape_ctx = { dir = params.metrics.unit_dir }
-    local bounds = params.bounds or Layout.get_search_bounds(params.n_vehicles, params.metrics.spacing, shape_id)
+    local shape_ctx = { dir = params.metrics.unit_dir, max_layers = params.metrics.max_layers }
+    local bounds = params.bounds or Layout.get_search_bounds(params.n_vehicles, params.metrics.spacing, shape_id, shape_ctx)
     local init_layers = bounds.initial_layers or bounds.initial_rings
     
     local raw_spots = Layout.generate_spots(params.target, params.metrics.spacing, params.n_vehicles, 0, init_layers, shape_ctx, shape_id)
@@ -163,8 +163,8 @@ return function(common_player)
 
     
     local shape_id = metrics.shape
-    local shape_ctx = { dir = metrics.unit_dir }
-    local bounds = Layout.get_search_bounds(n_vehicles, metrics.spacing, shape_id)
+    local shape_ctx = { dir = metrics.unit_dir, max_layers = metrics.max_layers }
+    local bounds = Layout.get_search_bounds(n_vehicles, metrics.spacing, shape_id, shape_ctx)
     local init_layers = bounds.initial_layers or bounds.initial_rings
     local spatial_cache = Validator.build_spatial_cache(surface, target, bounds.search_radius, ref_vehicle, selected_ids, movement_type)
 
@@ -444,7 +444,7 @@ return function(common_player)
                   task.spatial_cache = Validator.build_spatial_cache(task.surface, task.target, new_radius, ref_v, task.selected_ids, task.movement_type) or task.spatial_cache
                 end
               end
-              local shape_ctx = { dir = task.metrics and task.metrics.unit_dir }
+              local shape_ctx = { dir = task.metrics and task.metrics.unit_dir, max_layers = task.metrics and task.metrics.max_layers }
               task.raw_spots = Layout.generate_spots(task.target, task.metrics.spacing, n_vehicles, task.cur_ring, task.cur_ring, shape_ctx, task.metrics and task.metrics.shape)
               raw_spots = task.raw_spots
               task.spot_index = 1
@@ -532,13 +532,14 @@ return function(common_player)
   
   
   
-  common_player.queue_convoy_formation_task = function(convoy_id, selected_vehicles, target, surface, p, player, formation_dir)
+  common_player.queue_convoy_formation_task = function(convoy_id, selected_vehicles, target, surface, p, player, formation_dir, formation_layers)
     if not (convoy_id and selected_vehicles and #selected_vehicles > 0 and target and surface) then return end
     local cdata = mod.active_convoys and mod.active_convoys[convoy_id]
     
     if cdata and cdata.is_patrol then return end
     local dir_override = formation_dir or (cdata and cdata.formation_dir)
-    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p, dir = dir_override })
+    local layers_override = (formation_layers ~= nil) and formation_layers or (cdata and cdata.formation_layers)
+    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p, dir = dir_override, max_layers = layers_override })
     if not metrics then return end
 
     local sorted_vehicles = metrics.sorted_vehicles
@@ -595,7 +596,12 @@ return function(common_player)
     target = adjust_target_for_water(surface, target, first_veh, mtype)
 
     
-    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, { player = player, p = p, dir = event and event.formation_dir })
+    local metrics = Layout.calculate_group_metrics(selected_vehicles, target, {
+      player = player,
+      p = p,
+      dir = event and event.formation_dir,
+      max_layers = event and event.formation_layers,
+    })
     if not metrics then return end
 
     local sorted_vehicles = metrics.sorted_vehicles

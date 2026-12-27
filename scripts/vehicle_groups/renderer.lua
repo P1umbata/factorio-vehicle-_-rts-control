@@ -152,7 +152,9 @@ function Renderer.render_order_drag_arrow(player, surface, start_pos, end_pos, f
   local p = player.index
   Renderer.clear_order_drag_arrow(p)
 
-  if not (formation_preview and formation_preview.slots) then return end
+  local has_line = (start_pos and end_pos and start_pos.x and start_pos.y and end_pos.x and end_pos.y)
+  local has_slots = (formation_preview and formation_preview.slots and #formation_preview.slots > 0)
+  if not (has_line or has_slots) then return end
 
   local color_game, color_chart = resolve_order_colors()
   mod.player_drag_arrow_renders = mod.player_drag_arrow_renders or {}
@@ -161,19 +163,97 @@ function Renderer.render_order_drag_arrow(player, surface, start_pos, end_pos, f
 
   local players_list = { player }
   local ttl = 600
-  local radii = formation_preview.radii
 
-  for i, slot in ipairs(formation_preview.slots) do
-    Renderer.draw_formation_reticle({
-      target = slot,
+  if has_line then
+    local function add_line_pair(p_from, p_to, width)
+      table.insert(store, rendering.draw_line({
+        color = color_game,
+        width = width,
+        width_in_game_units = false,
+        from = p_from,
+        to = p_to,
+        surface = surface,
+        players = players_list,
+        time_to_live = ttl,
+        draw_on_ground = true,
+        render_mode = "game",
+      }))
+      table.insert(store, rendering.draw_line({
+        color = color_chart,
+        width = width,
+        width_in_game_units = false,
+        from = p_from,
+        to = p_to,
+        surface = surface,
+        players = players_list,
+        time_to_live = ttl,
+        draw_on_ground = true,
+        render_mode = "chart",
+      }))
+    end
+
+    table.insert(store, rendering.draw_circle({
+      color = color_game,
+      radius = 0.25,
+      filled = true,
+      target = start_pos,
       surface = surface,
-      radius = (radii and radii[i]) or 1.2,
-      time_to_live = ttl,
-      color_game = color_game,
-      color_chart = color_chart,
       players = players_list,
-      store = store,
-    })
+      time_to_live = ttl,
+      draw_on_ground = true,
+      render_mode = "game",
+    }))
+    table.insert(store, rendering.draw_circle({
+      color = color_chart,
+      radius = 0.50,
+      filled = true,
+      target = start_pos,
+      surface = surface,
+      players = players_list,
+      time_to_live = ttl,
+      draw_on_ground = true,
+      render_mode = "chart",
+    }))
+
+    add_line_pair(start_pos, end_pos, 2.5)
+
+    local dx = end_pos.x - start_pos.x
+    local dy = end_pos.y - start_pos.y
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist > 0.2 then
+      local ux = dx / dist
+      local uy = dy / dist
+      local px = -uy
+      local py = ux
+      local head_len = math.min(0.85, dist * 0.35)
+      local head_half_w = head_len * 0.55
+      local left_wing = {
+        x = end_pos.x - ux * head_len + px * head_half_w,
+        y = end_pos.y - uy * head_len + py * head_half_w,
+      }
+      local right_wing = {
+        x = end_pos.x - ux * head_len - px * head_half_w,
+        y = end_pos.y - uy * head_len - py * head_half_w,
+      }
+      add_line_pair(end_pos, left_wing, 2.5)
+      add_line_pair(end_pos, right_wing, 2.5)
+    end
+  end
+
+  if has_slots then
+    local radii = formation_preview.radii
+    for i, slot in ipairs(formation_preview.slots) do
+      Renderer.draw_formation_reticle({
+        target = slot,
+        surface = surface,
+        radius = (radii and radii[i]) or 1.2,
+        time_to_live = ttl,
+        color_game = color_game,
+        color_chart = color_chart,
+        players = players_list,
+        store = store,
+      })
+    end
   end
 end
 

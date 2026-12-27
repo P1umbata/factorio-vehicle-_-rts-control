@@ -13,12 +13,14 @@ local triangle = {
 
 
 
-local function get_triangle_dims(n_vehicles)
+local function get_triangle_dims(n_vehicles, max_layers)
   local rows = 1
   local cap = 1
+  local layer_limit = (max_layers and max_layers >= 1) and math.floor(max_layers) or nil
   while cap < n_vehicles do
     rows = rows + 1
-    cap = cap + rows
+    local row_cap = layer_limit and math.min(rows, 2 * layer_limit) or rows
+    cap = cap + row_cap
   end
   local core_half = math.max(1, math.ceil(rows / 2))
   return rows, core_half
@@ -27,8 +29,18 @@ end
 
 
 
-function triangle.get_bounds(n_vehicles, spacing)
-  local _, core_half = get_triangle_dims(n_vehicles)
+function triangle.get_default_layer_count(n_vehicles)
+  if not (n_vehicles and n_vehicles >= 1) then return 1 end
+  local full_rows = get_triangle_dims(n_vehicles, nil)
+  return math.max(1, math.ceil(full_rows / 2))
+end
+
+
+
+
+function triangle.get_bounds(n_vehicles, spacing, context)
+  local max_layers = context and context.max_layers
+  local _, core_half = get_triangle_dims(n_vehicles, max_layers)
   local base_layer = core_half + 1
   local initial_layers = base_layer + 2
   local max_expansion = base_layer + 30
@@ -52,8 +64,10 @@ function triangle.generate_layer_range(target, spacing, n_vehicles, from_layer, 
     return spots
   end
 
+  local max_layers = context and context.max_layers
+  local layer_limit = (max_layers and max_layers >= 1) and math.floor(max_layers) or nil
   local ux, uy, rx, ry = helpers.resolve_axes(context)
-  local rows, core_half = get_triangle_dims(n_vehicles)
+  local rows, core_half = get_triangle_dims(n_vehicles, layer_limit)
   local SQRT3 = math.sqrt(3)
   local row_step = (n_vehicles == 2) and spacing or (spacing * SQRT3 * 0.5)
 
@@ -74,19 +88,38 @@ function triangle.generate_layer_range(target, spacing, n_vehicles, from_layer, 
       local row_center = (rows - 1) * 0.5
       local remaining = n_vehicles
       for r = 0, rows - 1 do
-        local row_cap = r + 1
+        local full_row_cap = r + 1
+        local row_cap = (r == 0) and 1 or (layer_limit and math.min(full_row_cap, 2 * layer_limit) or full_row_cap)
         local row_count = math.min(row_cap, remaining)
         remaining = remaining - row_count
         local fwd_off = (row_center - r) * row_step
         local full_center = r * 0.5
 
-        if row_count == row_cap then
+        if row_count == full_row_cap then
           for c = 0, r do
             add_spot(fwd_off, (c - full_center) * spacing, 0)
           end
+        elseif layer_limit then
+          local outer_order = {}
+          local left_c = 0
+          local right_c = r
+          while left_c <= right_c do
+            table.insert(outer_order, left_c)
+            if right_c > left_c then
+              table.insert(outer_order, right_c)
+            end
+            left_c = left_c + 1
+            right_c = right_c - 1
+          end
+          local chosen = {}
+          for k = 1, row_count do
+            table.insert(chosen, outer_order[k])
+          end
+          table.sort(chosen)
+          for _, c in ipairs(chosen) do
+            add_spot(fwd_off, (c - full_center) * spacing, 0)
+          end
         else
-          
-          
           local indices = {}
           for c = 0, r do
             table.insert(indices, c)
@@ -127,6 +160,7 @@ function triangle.generate_layer_range(target, spacing, n_vehicles, from_layer, 
     end
   end
 
+  local is_open_wedge = layer_limit and (layer_limit < triangle.get_default_layer_count(n_vehicles))
   local start_r = math.max(core_half + 1, from_layer)
   for r = start_r, to_layer do
     local shell = r - core_half
@@ -135,7 +169,9 @@ function triangle.generate_layer_range(target, spacing, n_vehicles, from_layer, 
     local rear_half_w = (apex_fwd - rear_fwd) / SQRT3
 
     emit_edge(apex_fwd, 0, rear_fwd, rear_half_w, r)
-    emit_edge(rear_fwd, rear_half_w, rear_fwd, -rear_half_w, r)
+    if not is_open_wedge then
+      emit_edge(rear_fwd, rear_half_w, rear_fwd, -rear_half_w, r)
+    end
     emit_edge(rear_fwd, -rear_half_w, apex_fwd, 0, r)
   end
 

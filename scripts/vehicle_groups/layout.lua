@@ -52,6 +52,32 @@ end
 
 
 
+function Layout.resolve_drag_layers(dist, min_dist, spacing, n_vehicles, shape_id)
+  if not (n_vehicles and n_vehicles > 1) then
+    return nil
+  end
+  local threshold = min_dist or 2.0
+  local extra = math.max(0, (dist or threshold) - threshold)
+  local step = math.max(2.0, (spacing or 4.0) * 2.0)
+  local stage = math.floor(extra / step)
+
+  if stage <= 0 then
+    return nil
+  end
+
+  local shape = Layout.get_shape(shape_id)
+  local max_layers = shape.get_default_layer_count and shape.get_default_layer_count(n_vehicles) or n_vehicles
+
+  if shape.id == "circle" then
+    return math.max(1, max_layers - (stage - 1))
+  end
+
+  return math.max(1, max_layers - stage)
+end
+
+
+
+
 
 
 
@@ -219,18 +245,19 @@ function Layout.calculate_group_metrics(selected_vehicles, target, options)
     unit_dir = unit_dir,
     dir = unit_dir,
     shape = shape_mod.id,
+    max_layers = options and options.max_layers or nil,
   }
 end
 
 
 
 
-function Layout.get_base_ring_count(n_vehicles, shape_id)
+function Layout.get_base_ring_count(n_vehicles, shape_id, context)
   local shape = Layout.get_shape(shape_id)
   if shape.get_base_ring_count then
-    return shape.get_base_ring_count(n_vehicles)
+    return shape.get_base_ring_count(n_vehicles, context)
   end
-  local bounds = shape.get_bounds and shape.get_bounds(n_vehicles, 4.0)
+  local bounds = shape.get_bounds and shape.get_bounds(n_vehicles, 4.0, context)
   return (bounds and bounds.base_layer) or 1
 end
 
@@ -245,18 +272,18 @@ end
 
 
 
-function Layout.get_search_bounds(n_vehicles, spacing, shape_id)
+function Layout.get_search_bounds(n_vehicles, spacing, shape_id, context)
   local shape = Layout.get_shape(shape_id)
-  return shape.get_bounds(n_vehicles, spacing)
+  return shape.get_bounds(n_vehicles, spacing, context)
 end
 
 
 
 
-function Layout.get_ring_radius(r, n_vehicles, spacing, base_ring, shape_id)
+function Layout.get_ring_radius(r, n_vehicles, spacing, base_ring, shape_id, context)
   local shape = Layout.get_shape(shape_id)
   if shape.get_ring_radius then
-    return shape.get_ring_radius(r, n_vehicles, spacing, base_ring)
+    return shape.get_ring_radius(r, n_vehicles, spacing, base_ring, context)
   end
   return r * spacing
 end
@@ -291,14 +318,14 @@ end
 
 
 
-function Layout.get_geometric_slots(target, n_vehicles, spacing, shape_id, dir)
+function Layout.get_geometric_slots(target, n_vehicles, spacing, shape_id, dir, options)
   if not (target and n_vehicles and n_vehicles >= 1 and spacing) then
     return {}
   end
 
   local slots = {}
-  local ctx = { dir = dir }
-  local bounds = Layout.get_search_bounds(n_vehicles, spacing, shape_id)
+  local ctx = { dir = dir, max_layers = options and options.max_layers or nil }
+  local bounds = Layout.get_search_bounds(n_vehicles, spacing, shape_id, ctx)
   local base_layer = (bounds and (bounds.base_layer or bounds.base_ring)) or 1
   local min_d_sq = (spacing - 1.0) ^ 2
 

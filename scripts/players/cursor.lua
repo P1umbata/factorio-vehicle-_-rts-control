@@ -156,7 +156,8 @@ return function(common_player)
         if drag.n_vehicles and drag.n_vehicles >= 1 and drag.spacing and Layout and Layout.get_geometric_slots then
           local dist = math.sqrt(dist_sq)
           local unit_dir = { x = dx / dist, y = dy / dist }
-          local slots = Layout.get_geometric_slots(drag.start_pos, drag.n_vehicles, drag.spacing, drag.shape, unit_dir)
+          local max_layers = Layout.resolve_drag_layers and Layout.resolve_drag_layers(dist, math.sqrt(ORDER_DRAG_MIN_DIST_SQ), drag.spacing, drag.n_vehicles, drag.shape) or nil
+          local slots = Layout.get_geometric_slots(drag.start_pos, drag.n_vehicles, drag.spacing, drag.shape, unit_dir, { max_layers = max_layers })
           formation_preview = {
             slots = slots,
             radii = drag.radii,
