@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.78
+Date: 30. 12. 2026
+  Changes:
+    - This optimization was developed by iMadislol. Special thanks to iMadislol for this improvement!
+  Optimizations:
+    - Optimized cleanup of helper entities to reduce periodic lag on large maps.
+
+---------------------------------------------------------------------------------------------------
 Version: 2.1.77
 Date: 21. 12. 2026
   Features:
