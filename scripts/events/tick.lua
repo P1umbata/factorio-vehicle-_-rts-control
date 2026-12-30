@@ -1,9 +1,91 @@
 return function(common_events)
   local helper = common_events.helper
 
-  
-  
-  
+  local function count_helpers(names)
+    local total = 0
+    for _, force in pairs(game.forces) do
+      for _, name in ipairs(names) do
+        total = total + force.get_entity_count(name)
+      end
+    end
+    return total
+  end
+
+  local passenger_names = {AD.dummy_gate_name, AD.dummy_combat_name, AD.dummy_passenger_name}
+  local passenger_filter = {type = {"character", "car", "spider-vehicle"}}
+
+  local function remember_passenger(known_passengers, entity)
+    if not (entity and entity.valid) then return end
+    local passenger
+    if entity.type == "character" then
+      passenger = entity
+    elseif entity.type == "car" or entity.type == "spider-vehicle" then
+      passenger = entity.get_passenger()
+    end
+    if passenger and passenger.valid and passenger.object_name == "LuaEntity" and
+        AD.table_contains(passenger_names, passenger.name) then
+      known_passengers[passenger.unit_number] = passenger
+    end
+  end
+
+  local function find_missing_passengers(known_passengers, total_passengers)
+    for _, vehicle_state in pairs(mod.vehicles or AD.EMPTY_TAB) do
+      remember_passenger(known_passengers, vehicle_state.entity)
+    end
+
+    for _, surface in pairs(game.surfaces) do
+      if table_size(known_passengers) >= total_passengers then return end
+      for _, entity in pairs(surface.find_entities_filtered(passenger_filter)) do
+        remember_passenger(known_passengers, entity)
+      end
+    end
+  end
+
+  local function cleanup_passengers()
+    local total_passengers = count_helpers(passenger_names)
+    if total_passengers == 0 then
+      mod.rts_cleanup_passengers = nil
+      return
+    end
+
+    local known_passengers = mod.rts_cleanup_passengers or {}
+    for passenger_id, passenger in pairs(known_passengers) do
+      if not passenger.valid then known_passengers[passenger_id] = nil end
+    end
+
+    if table_size(known_passengers) < total_passengers then
+      find_missing_passengers(known_passengers, total_passengers)
+    end
+
+    for passenger_id, passenger in pairs(known_passengers) do
+      if not passenger.vehicle then
+        passenger.destroy()
+        known_passengers[passenger_id] = nil
+      end
+    end
+    mod.rts_cleanup_passengers = known_passengers
+  end
+
+  local proxy_names = {AD.player_proxy_name}
+
+  local function cleanup_proxies()
+    local total_proxies = count_helpers(proxy_names)
+    if total_proxies == 0 then return end
+
+    local active_proxy_ids = {}
+    for _, player_data in pairs(mod.player_data or AD.EMPTY_TAB) do
+      local proxy = player_data.follow_proxy
+      if proxy and proxy.valid then active_proxy_ids[proxy.unit_number] = true end
+    end
+    if table_size(active_proxy_ids) >= total_proxies then return end
+
+    for _, surface in pairs(game.surfaces) do
+      for _, proxy in pairs(surface.find_entities_filtered{name = proxy_names}) do
+        if not active_proxy_ids[proxy.unit_number] then proxy.destroy() end
+      end
+    end
+  end
+
   common_events.on_tick = function(event)
 
     
@@ -144,39 +226,9 @@ return function(common_events)
         end
       end
 
-      
-      if game.tick % 60 == 0 then
-        for _, surf in pairs(game.surfaces) do
-          local orphans = surf.find_entities_filtered{name = {AD.dummy_gate_name, AD.dummy_combat_name, AD.dummy_passenger_name}}
-          for _, od in pairs(orphans) do
-            if od.valid and not od.vehicle then
-              od.destroy()
-            end
-          end
-        end
-      end
+      if game.tick % 60 == 0 then cleanup_passengers() end
+      if game.tick % 600 == 0 then cleanup_proxies() end
 
-      
-      if game.tick % 600 == 0 then
-        local active_proxies = {}
-        if mod.player_data then
-          for _, p_data in pairs(mod.player_data) do
-            if p_data.follow_proxy and p_data.follow_proxy.valid then
-              active_proxies[p_data.follow_proxy] = true
-            end
-          end
-        end
-        for _, surf in pairs(game.surfaces) do
-          local proxies = surf.find_entities_filtered{name = AD.player_proxy_name}
-          for _, prx in pairs(proxies) do
-            if prx.valid and not active_proxies[prx] then
-              prx.destroy()
-            end
-          end
-        end
-      end
-
-      
       if not (helper.is_on_tick_needed and helper.is_on_tick_needed()) then
         helper.disable_optional_events("on_tick")
       end
